@@ -11,6 +11,7 @@ const detailsDialog = byId('details-dialog');
 const searchDialog = byId('search-dialog');
 const searchInput = byId('search-input');
 const deleteDialog = byId('delete-dialog');
+const dataDialog = byId('data-dialog');
 const accountDialog = byId('account-dialog');
 const viewNames = { all: 'allIdeas', active: 'toDo', done: 'completed' };
 const statusButtons = document.querySelectorAll('[data-status]');
@@ -81,6 +82,7 @@ let selected = { type: 'all' };
 let editTarget;
 let detailsTarget;
 let deleteTarget;
+let undoTarget;
 let saveFailed = false;
 let cloud;
 let account;
@@ -99,6 +101,10 @@ function readWorkspace(withSample = true) {
     const data = JSON.parse(saved);
     if (Array.isArray(data.items) && Array.isArray(data.folded)) {
       if (withSample && isSample(data.items)) data.items = sampleIdeas(language);
+      const roots = [...data.items, ...(data.trash ?? []).map(({ item }) => item)];
+      for (const { item } of walk(roots)) {
+        if (item.done && item.nextAt) item.nextAt = null;
+      }
       return data;
     }
   } catch {
@@ -329,7 +335,7 @@ function toggleBranch(id) {
 function renderNode({ item, children, matches }, depth, color) {
   const map = isMap();
   const container = element('li', undefined, depth === 0 && !map ? 'branch' : '');
-  if (map) container.style.setProperty('--branch-color', color);
+  if (map || depth === 0) container.style.setProperty('--branch-color', color);
   const row = element('div', undefined, 'row');
   row.classList.toggle('root', depth === 0);
   row.classList.toggle('context', !matches);
@@ -362,10 +368,7 @@ function renderNode({ item, children, matches }, depth, color) {
   check.addEventListener('change', async () => {
     const done = check.checked;
     check.disabled = true;
-    const saved = await saveItems(() => {
-      const current = find(item.id);
-      if (current) current.item.done = done;
-    }, (owner) => patchCloudItem(owner, item.id, { done }));
+    const saved = await saveItemPatch(item.id, { done });
     if (!saved) {
       check.checked = !done;
       check.disabled = false;
@@ -378,6 +381,13 @@ function renderNode({ item, children, matches }, depth, color) {
   label.setAttribute('aria-haspopup', 'dialog');
   label.addEventListener('click', () => openDetails(item.id));
   const actions = element('div', undefined, 'row-actions');
+  if (!item.done) {
+    const button = nextButton(item, () => {
+      byId('next-' + item.id)?.focus({ preventScroll: true });
+    });
+    button.id = 'next-' + item.id;
+    actions.append(button);
+  }
   actions.append(iconButton('plus', t('addSubtaskTo', item.title), () => openEditor('child', item.id)));
   if (!map) {
     actions.append(
@@ -514,7 +524,79 @@ function render() {
   byId('progress-number').textContent = Math.round(ratio * 100) + '%';
   byId('progress-description').textContent = t('completedItems', done, entries.length);
   byId('map-progress').textContent = t('completedShort', done, entries.length);
+  renderNext(all);
+  renderUndo();
+  if (dataDialog.open) renderTrash();
   decorateIcons();
+}
+
+function revealItem(item, ancestors) {
+  selected = { type: 'project', id: (ancestors[0] ?? item).id };
+  update(() => setBranches(ancestors.map(({ id }) => id), true));
+  focusItem(item.id);
+}
+
+async function toggleNext(id, button, errorId) {
+  const entry = find(id);
+  if (!entry || entry.item.done || !canEdit()) return false;
+  button.disabled = true;
+  const next_at = entry.item.nextAt ? null : new Date().toISOString();
+  const saved = await saveItemPatch(id, { next_at }, errorId);
+  button.disabled = false;
+  return saved;
+}
+
+function nextButton(item, onSaved) {
+  const button = iconButton('next', t('markNext', item.title), async () => {
+    if (await toggleNext(item.id, button)) onSaved();
+  });
+  button.classList.add('next-toggle');
+  button.title = t(item.nextAt ? 'removeNext' : 'addNext');
+  button.setAttribute('aria-pressed', Boolean(item.nextAt));
+  return button;
+}
+
+function renderNext(entries) {
+  const pending = entries.filter(({ item }) => item.nextAt && !item.done)
+    .sort((a, b) => Date.parse(a.item.nextAt) - Date.parse(b.item.nextAt));
+  const list = byId('next-list');
+  list.hidden = !pending.length;
+  byId('next-hint').hidden = Boolean(pending.length);
+  byId('next-count').hidden = !pending.length;
+  byId('next-count').textContent = pending.length;
+  list.replaceChildren(...pending.map(({ item, ancestors }, index) => {
+    const card = element('li', undefined, 'next-item');
+    const check = element('input', undefined, 'check');
+    check.type = 'checkbox';
+    check.setAttribute('aria-label', t('completeNamedItem', item.title));
+    check.addEventListener('change', async () => {
+      check.disabled = true;
+      if (await saveItemPatch(item.id, { done: true })) {
+        (list.querySelector('input') ?? byId('next-title')).focus({ preventScroll: true });
+      } else {
+        check.checked = false;
+        check.disabled = false;
+      }
+    });
+    const link = element('button', undefined, 'next-link');
+    link.type = 'button';
+    link.append(element('span', item.title));
+    if (ancestors.length) link.append(element('small', ancestors.map((parent) => parent.title).join(' / ')));
+    link.addEventListener('click', () => revealItem(item, ancestors));
+    const remove = nextButton(item, () => {
+      const next = list.children[Math.min(index, list.children.length - 1)]?.querySelector('.next-toggle');
+      (next ?? byId('next-title')).focus({ preventScroll: true });
+    });
+    card.append(check, link, remove);
+    return card;
+  }));
+}
+
+function renderDetailsNext(item) {
+  const button = byId('next-details');
+  button.hidden = item.done;
+  button.setAttribute('aria-pressed', Boolean(item.nextAt));
+  setText('next-details-label', item.nextAt ? 'removeNext' : 'addNext');
 }
 
 function openDetails(id) {
@@ -526,6 +608,8 @@ function openDetails(id) {
   const body = byId('details-content');
   body.textContent = content || t('noContent');
   body.classList.toggle('missing-content', !content);
+  setMessage('details-error', '');
+  renderDetailsNext(entry.item);
   detailsDialog.showModal();
 }
 
@@ -956,10 +1040,8 @@ function renderSearch() {
     const button = element('button', item.title, 'search-result');
     button.append(element('small', [t('allIdeas'), ...ancestors.map((parent) => parent.title)].join(' / ')));
     button.addEventListener('click', () => {
-      selected = { type: 'project', id: (ancestors[0] ?? item).id };
       searchDialog.close();
-      update(() => setBranches(ancestors.map(({ id }) => id), true));
-      focusItem(item.id);
+      revealItem(item, ancestors);
     });
     results.append(button);
   }
@@ -975,19 +1057,31 @@ function openSearch() {
 }
 
 async function patchCloudItem(owner, id, patch) {
-  const row = await cloudResult(cloud.from('ideas').update(patch).eq('user_id', owner).eq('id', id).select('id').maybeSingle());
+  const fields = 'id,title,content,done,updated_at,completed_at,next_at';
+  const row = await cloudResult(cloud.from('ideas').update(patch).eq('user_id', owner).eq('id', id).select(fields).maybeSingle());
   if (!row) throw new Error('Item was removed from the cloud');
+  const { title, content, done, updated_at, completed_at, next_at } = row;
+  return { title, content, done, updatedAt: updated_at, completedAt: completed_at, nextAt: next_at };
 }
 
-function saveEditedItem(id) {
-  const title = titleInput.value.trim();
-  const content = contentInput.value.trim();
-  return saveItems(() => {
+function saveItemPatch(id, patch, errorId) {
+  if (patch.done === true) patch = { ...patch, next_at: null };
+  const { next_at, ...fields } = patch;
+  return saveItems((saved) => {
     const entry = find(id);
     if (!entry) return false;
-    entry.item.title = title;
-    entry.item.content = content;
-  }, (owner) => patchCloudItem(owner, id, { title, content }), 'editor-error');
+    const { item } = entry;
+    if (saved) {
+      Object.assign(item, saved);
+    } else {
+      if (Object.entries(fields).some(([key, value]) => item[key] !== value)) {
+        item.updatedAt = new Date().toISOString();
+        if ('done' in fields && item.done !== fields.done) item.completedAt = fields.done ? item.updatedAt : null;
+      }
+      Object.assign(item, fields);
+      if (next_at !== undefined) item.nextAt = next_at;
+    }
+  }, (owner) => patchCloudItem(owner, id, patch), errorId);
 }
 
 function draftRows(parentId) {
@@ -1023,8 +1117,11 @@ function saveNewItems(parentId, rows) {
       const parent = parentId ? find(parentId) : undefined;
       if (parentId && !parent) return false;
       const newItems = new Map();
+      const now = new Date().toISOString();
       for (const { id, parent_id, title, content } of rows) {
         const item = idea(id, title, [], false, content);
+        item.createdAt = now;
+        item.updatedAt = now;
         siblingsOf(newItems.get(parent_id) ?? parent?.item).push(item);
         newItems.set(id, item);
       }
@@ -1055,7 +1152,9 @@ editorForm.addEventListener('submit', async (event) => {
     return;
   }
   editorForm.inert = Boolean(account);
-  const saved = await (batch ? saveNewItems(id, rows) : saveEditedItem(id));
+  const saved = await (batch ? saveNewItems(id, rows) : saveItemPatch(id, {
+    title: titleInput.value.trim(), content: contentInput.value.trim(),
+  }, 'editor-error'));
   editorForm.inert = false;
   if (!saved) {
     if (!account && batch && id && !find(id)) setMessage('editor-error', 'parentRemoved');
@@ -1073,24 +1172,155 @@ deleteDialog.querySelector('form').addEventListener('submit', async (event) => {
   const form = event.currentTarget;
   const id = deleteTarget;
   form.inert = Boolean(account);
-  const saved = await saveItems(() => {
+  const saved = await saveItems((rows) => {
+    if (rows) {
+      Object.assign(workspace, buildCloudWorkspace(rows));
+      return;
+    }
     const entry = find(id);
-    if (!entry) return;
+    if (!entry) return false;
     const parent = entry.ancestors.at(-1);
-    const siblings = parent ? parent.children : workspace.items;
-    siblings.splice(siblings.indexOf(entry.item), 1);
-    const removed = new Set([id, ...[...walk(entry.item.children)].map(({ item }) => item.id)]);
-    workspace.folded = workspace.folded.filter((id) => !removed.has(id));
-    workspace.mapExpanded = (workspace.mapExpanded ?? []).filter((id) => !removed.has(id));
-  }, (owner) => cloudResult(cloud.from('ideas').delete().eq('user_id', owner).eq('id', id)), 'delete-error');
+    const siblings = siblingsOf(parent);
+    const index = siblings.indexOf(entry.item);
+    workspace.trash ??= [];
+    workspace.trash.push({
+      item: entry.item, parentId: parent?.id ?? null, deletedAt: new Date().toISOString(), index,
+      previousId: siblings[index - 1]?.id, nextId: siblings[index + 1]?.id,
+    });
+    siblings.splice(index, 1);
+  }, (owner) => setCloudDeletion(owner, id, true), 'delete-error');
   form.inert = false;
   if (!saved) {
     event.submitter.focus();
     return;
   }
   deleteDialog.close();
+  undoTarget = id;
+  renderUndo();
   byId('outline-title').focus({ preventScroll: true });
 });
+
+function setCloudDeletion(owner, id, deleted) {
+  return cloudResult(cloud.rpc('set_idea_deleted', { owner, item_id: id, deleted }));
+}
+
+function renderUndo() {
+  const entry = workspace.trash?.find(({ item }) => item.id === undoTarget);
+  byId('undo-notice').hidden = !entry;
+  byId('undo-delete').disabled = !canEdit() || Boolean(entry?.parentId && !find(entry.parentId));
+}
+
+function renderTrash() {
+  const entries = [...(workspace.trash ?? [])].sort((a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt));
+  const list = byId('trash-list');
+  list.hidden = !entries.length;
+  byId('trash-empty').hidden = Boolean(entries.length);
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  list.replaceChildren(...entries.map(({ item, deletedAt, parentId }) => {
+    const row = element('li', undefined, 'trash-item');
+    const copy = element('div');
+    const blocked = Boolean(parentId && !find(parentId));
+    const count = [...walk(item.children)].length;
+    const metadata = [date.format(new Date(deletedAt))];
+    if (count) metadata.push(t('subtaskCount', count));
+    if (blocked) metadata.push(t('trashParentFirst'));
+    copy.append(element('strong', item.title), element('small', metadata.join(' · ')));
+    const button = element('button', t('restore'), 'button secondary');
+    button.type = 'button';
+    button.disabled = blocked || !canEdit();
+    button.setAttribute('aria-label', t('restoreNamedItem', item.title));
+    button.addEventListener('click', () => restoreItem(item.id));
+    row.append(copy, button);
+    return row;
+  }));
+}
+
+async function restoreItem(id) {
+  const inDialog = dataDialog.open;
+  if (inDialog) setMessage('trash-message', '');
+  const saved = await saveItems((rows) => {
+    if (rows) {
+      Object.assign(workspace, buildCloudWorkspace(rows));
+      return;
+    }
+    const index = workspace.trash?.findIndex(({ item }) => item.id === id) ?? -1;
+    if (index === -1) return false;
+    const entry = workspace.trash[index];
+    const parent = entry.parentId && find(entry.parentId);
+    if (entry.parentId && !parent) return false;
+    const siblings = siblingsOf(parent?.item);
+    const next = siblings.findIndex(({ id }) => id === entry.nextId);
+    const previous = siblings.findIndex(({ id }) => id === entry.previousId);
+    const position = next !== -1 ? next : previous !== -1 ? previous + 1 : entry.index;
+    siblings.splice(position, 0, entry.item);
+    workspace.trash.splice(index, 1);
+  }, (owner) => setCloudDeletion(owner, id, false), inDialog ? 'trash-message' : undefined);
+  if (!saved) return;
+  if (undoTarget === id) undoTarget = undefined;
+  if (dataDialog.open) {
+    setMessage('trash-message', 'restored');
+    byId('trash-title').focus({ preventScroll: true });
+  } else {
+    const entry = find(id);
+    if (entry) revealItem(entry.item, entry.ancestors);
+  }
+}
+
+function markdownText(text) {
+  return text.replace(/[\\`*_\[\]<>|~&]/g, '\\$&');
+}
+
+function exportMarkdown() {
+  const lines = ['# NoteSomething', ''];
+  for (const { item, ancestors } of walk(workspace.items)) {
+    const indent = '    '.repeat(ancestors.length);
+    lines.push(`${indent}- [${item.done ? 'x' : ' '}] ${markdownText(item.title.replace(/\s+/g, ' '))}`);
+    if (item.content) {
+      lines.push('', ...item.content.split(/\r\n?|\n/).map((line) => `${indent}    > ${markdownText(line)}`), '');
+    }
+  }
+  return lines.join('\n').trimEnd() + '\n';
+}
+
+function backupItem({ id, title, content, done, createdAt, updatedAt, completedAt, nextAt, children }) {
+  return {
+    id, title, content: content ?? '', done, createdAt: createdAt ?? null, updatedAt: updatedAt ?? null,
+    completedAt: completedAt ?? null, nextAt: nextAt ?? null, children: children.map(backupItem),
+  };
+}
+
+function downloadWorkspace(format) {
+  if (!canEdit()) return;
+  const exportedAt = new Date().toISOString();
+  const markdown = format === 'md';
+  const content = markdown ? exportMarkdown() : JSON.stringify({
+    format: 'notesomething', version: 1, exportedAt, items: workspace.items.map(backupItem),
+    trash: (workspace.trash ?? []).map(({ item, ...entry }) => ({ ...entry, item: backupItem(item) })),
+  }, null, 2) + '\n';
+  const blob = new Blob([content], { type: markdown ? 'text/markdown;charset=utf-8' : 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = element('a');
+  link.href = url;
+  link.download = `notesomething-${exportedAt.slice(0, 10)}.${format}`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+byId('undo-delete').addEventListener('click', () => restoreItem(undoTarget));
+byId('dismiss-undo').addEventListener('click', () => {
+  undoTarget = undefined;
+  renderUndo();
+  byId('outline-title').focus({ preventScroll: true });
+});
+byId('open-data').addEventListener('click', () => {
+  setMessage('trash-message', '');
+  renderTrash();
+  dataDialog.showModal();
+});
+byId('export-markdown').addEventListener('click', () => downloadWorkspace('md'));
+byId('export-json').addEventListener('click', () => downloadWorkspace('json'));
 
 byId('collapse').addEventListener('click', () => {
   update(() => {
@@ -1132,6 +1362,15 @@ mobileMenu.closest('main').addEventListener('click', (event) => {
 }, { capture: true });
 searchInput.addEventListener('input', renderSearch);
 titleInput.addEventListener('input', () => titleInput.setCustomValidity(''));
+byId('next-details').addEventListener('click', async (event) => {
+  const id = detailsTarget;
+  const button = event.currentTarget;
+  const saved = await toggleNext(id, button, 'details-error');
+  if (saved && detailsDialog.open && detailsTarget === id) {
+    renderDetailsNext(find(id).item);
+    (button.hidden ? byId('details-title') : button).focus({ preventScroll: true });
+  }
+});
 byId('add-details').addEventListener('click', () => {
   if (!canEdit()) return;
   detailsDialog.close();
@@ -1200,6 +1439,9 @@ function renderAccount() {
   byId('projects').inert = locked;
   byId('search-trigger').disabled = locked;
   byId('top-add').disabled = locked;
+  byId('export-markdown').disabled = !canEdit();
+  byId('export-json').disabled = !canEdit();
+  renderUndo();
 }
 
 function showImportOption() {
@@ -1225,9 +1467,9 @@ async function refreshCloud() {
   renderAccount();
   if (initial) syncNotice('cloudLoading');
   try {
-    const items = await loadCloudItems(cloud, owner);
+    const data = await loadCloudWorkspace(cloud, owner);
     if (version !== workspaceVersion || (cloudReady && (drag || editor.open || deleteDialog.open || detailsDialog.open))) return false;
-    workspace.items = items;
+    Object.assign(workspace, data);
     cloudReady = true;
     setText('save-status', 'cloudConnected');
     syncNotice('');
@@ -1261,11 +1503,12 @@ function useAccount(user) {
   cloudLoading = false;
   cloudReady = false;
   selected = { type: 'all' };
-  for (const dialog of [editor, detailsDialog, searchDialog, deleteDialog]) dialog.close();
+  undoTarget = undefined;
+  for (const dialog of [editor, detailsDialog, searchDialog, deleteDialog, dataDialog]) dialog.close();
   setMessage('account-message', '');
   syncNotice('');
   if (account) {
-    workspace = { items: [], folded: [] };
+    workspace = { items: [], folded: [], trash: [] };
     try {
       const view = JSON.parse(localStorage.getItem(storageKey + '.view.' + account.id));
       if (Array.isArray(view?.folded)) Object.assign(workspace, view, { items: [] });
@@ -1359,7 +1602,10 @@ byId('import-local').addEventListener('click', async () => {
     for (const { item, ancestors } of walk(items)) {
       const id = crypto.randomUUID();
       ids.set(item.id, id);
-      rows.push({ id, parent_id: ids.get(ancestors.at(-1)?.id) ?? null, title: item.title, content: item.content ?? '', done: item.done });
+      rows.push({
+        id, parent_id: ids.get(ancestors.at(-1)?.id) ?? null, title: item.title,
+        content: item.content ?? '', done: item.done, next_at: item.nextAt ?? null,
+      });
     }
     await cloudResult(cloud.rpc('import_ideas', { owner, import_id: id, items: rows }));
     localStorage.setItem(key, JSON.stringify({ id, complete: true }));

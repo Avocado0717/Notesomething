@@ -36,6 +36,7 @@
       </div>
     </header>
     <div class="sync-notice" id="sync-notice" hidden><p id="sync-message" role="status"></p><button class="button secondary" type="button" id="retry-sync" hidden data-i18n="retry">重新加载</button></div>
+    <div class="undo-notice" id="undo-notice" hidden><p role="status" data-i18n="sentToTrash">已移到回收站。</p><button class="button secondary" id="undo-delete" type="button" data-i18n="undo">撤销</button><button class="icon-button" id="dismiss-undo" type="button" data-i18n-label="close" aria-label="关闭" data-icon="close"></button></div>
     <p class="visually-hidden" id="move-status" role="status"></p>
     <div class="workspace" id="workspace" data-layout="map">
       <section class="hero" aria-labelledby="hero-title">
@@ -49,9 +50,14 @@
               <h2 id="outline-title" tabindex="-1">全部</h2>
               <p id="map-intro" hidden><span data-i18n="heroTitle">想做的事，随手记下</span><span data-i18n="heroPunctuation">。</span></p>
             </div>
-            <p id="outline-description"></p>
+            <div class="section-actions"><p id="outline-description"></p><button class="button secondary" id="open-data" type="button" aria-haspopup="dialog" aria-controls="data-dialog"><span data-icon="archive"></span><span data-i18n="workspaceData">数据</span></button></div>
           </div>
           <div class="workspace-surface">
+            <section class="next-section" aria-labelledby="next-title">
+              <div class="next-heading"><span class="next-icon" data-icon="next"></span><h3 id="next-title" tabindex="-1" data-i18n="nextUp">接下来做</h3><span class="status-count" id="next-count" hidden></span></div>
+              <p id="next-hint" data-i18n="nextHint">点待办旁的书签，把想先做的事放到这里。</p>
+              <ul id="next-list" class="next-list" hidden></ul>
+            </section>
             <div class="workspace-toolbar">
               <div class="status-switch" role="group" data-i18n-label="completionStatus" aria-label="完成状态">
                 <button type="button" data-status="all" aria-pressed="true" aria-controls="tree"><span data-icon="all"></span><span data-i18n="allFilter">全部</span><span class="status-count"></span></button>
@@ -113,7 +119,9 @@
       <button type="button" class="icon-button close-dialog" data-i18n-label="close" aria-label="关闭" data-icon="close"></button>
     </div>
     <p id="details-content"></p>
+    <p id="details-error" class="form-message" role="status" hidden></p>
     <div class="dialog-actions">
+      <button type="button" class="button secondary" id="next-details" aria-pressed="false"><span data-icon="next"></span><span id="next-details-label" data-i18n="addNext">加入「接下来做」</span></button>
       <button type="button" class="button secondary" id="add-details"><span data-icon="plus"></span><span data-i18n="addSubtask">添加子项</span></button>
       <button type="button" class="button secondary" id="delete-details"><span data-icon="remove"></span><span data-i18n="delete">删除</span></button>
       <button type="button" class="button secondary" id="edit-details"><span data-icon="edit"></span><span data-i18n="editItem">编辑事项</span></button>
@@ -131,6 +139,20 @@
       <p id="delete-error" class="form-message" role="status" hidden></p>
       <div class="dialog-actions"><button class="button secondary" value="cancel" autofocus data-i18n="cancel">取消</button><button class="button danger" value="delete" data-i18n="delete">删除</button></div>
     </form>
+  </dialog>
+  <dialog id="data-dialog" aria-labelledby="data-title">
+    <div class="dialog-heading"><h2 id="data-title" data-i18n="workspaceData">数据</h2><button type="button" class="icon-button close-dialog" data-i18n-label="close" aria-label="关闭" data-icon="close"></button></div>
+    <section class="data-section" aria-labelledby="export-title">
+      <h3 id="export-title" data-i18n="exportData">导出待办</h3>
+      <p class="data-copy" data-i18n="exportHint">Markdown 方便阅读。JSON 另含时间记录和回收站内容。</p>
+      <div class="export-actions"><button class="button secondary" id="export-markdown" type="button">Markdown</button><button class="button secondary" id="export-json" type="button" data-i18n="backupJson">JSON 备份</button></div>
+    </section>
+    <section class="data-section" aria-labelledby="trash-title">
+      <h3 id="trash-title" tabindex="-1" data-i18n="trash">回收站</h3>
+      <p class="data-copy" id="trash-empty" data-i18n="trashEmpty">回收站是空的。</p>
+      <ul class="trash-list" id="trash-list" hidden></ul>
+      <p class="form-message" id="trash-message" role="status" hidden></p>
+    </section>
   </dialog>
   <dialog id="account-dialog" aria-labelledby="account-title">
     <div class="dialog-heading"><h2 id="account-title" data-i18n="accountTitle">我的账号</h2><button type="button" class="icon-button close-dialog" data-i18n-label="close" aria-label="关闭" data-icon="close"></button></div>
