@@ -8,7 +8,7 @@ async function connectCloud({ url, publishableKey }) {
   script.crossOrigin = 'anonymous';
   await new Promise((resolve, reject) => {
     script.onload = resolve;
-    script.onerror = () => reject(new Error('无法加载登录服务'));
+    script.onerror = () => reject(new Error('Could not load the sign-in service'));
     document.head.append(script);
   });
   return window.supabase.createClient(url, publishableKey, { auth: { flowType: 'pkce' } });

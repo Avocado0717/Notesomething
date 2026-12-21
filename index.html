@@ -3,124 +3,130 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f8f3">
-  <meta name="description" content="NoteSomething 是一个用多层大纲记录点子和待办的个人工作台。">
-  <title>NoteSomething · 点子工作台</title>
+  <meta name="theme-color" content="#f3f2eb">
+  <meta name="description" content="用图谱整理待办，把想做的事拆成几步，做完就勾掉。">
+  <title>NoteSomething · 待办工作台</title>
   <link rel="stylesheet" href="styles.css">
   <script src="cloud-config.js" defer></script>
   <script src="cloud.js" defer></script>
+  <script src="i18n.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <aside class="sidebar" id="sidebar">
     <a class="brand" href="./"><span class="brand-mark" data-icon="sprout"></span>NoteSomething<span class="brand-dot">.</span></a>
-    <button class="search-trigger" id="search-trigger"><span data-icon="search"></span><span>搜索点子与待办</span><kbd>/</kbd></button>
-    <nav aria-label="工作台">
-      <div class="nav-header"><span class="nav-label">我的点子</span><button class="icon-button" id="sidebar-add" aria-label="新建点子" data-icon="plus"></button></div>
+    <button class="search-trigger" id="search-trigger"><span data-icon="search"></span><span data-i18n="search">搜索待办</span><kbd>/</kbd></button>
+    <nav data-i18n-label="workspace" aria-label="工作台">
+      <div class="nav-header"><span class="nav-label" data-i18n="myIdeas">我的待办</span></div>
       <div id="projects"></div>
     </nav>
-    <div class="local-status"><span data-icon="hard-drive"></span><div><strong id="save-mode">本地工作区</strong><small id="save-status" role="status">保存在当前浏览器</small></div></div>
+    <div class="local-status"><span data-icon="hard-drive"></span><div><strong id="save-mode" data-i18n="localWorkspace">本地工作区</strong><small id="save-status" role="status" data-i18n="localSaved">保存在当前浏览器</small></div></div>
   </aside>
   <main>
     <header class="topbar">
-      <div class="breadcrumb"><button id="mobile-menu" class="icon-button mobile-menu" aria-controls="sidebar" aria-expanded="false" aria-label="打开导航" data-icon="menu"></button><span class="desktop-crumb" data-icon="panel"></span><span class="desktop-crumb">工作台</span><span class="breadcrumb-divider desktop-crumb">/</span><strong id="breadcrumb">全部点子</strong></div>
+      <div class="breadcrumb"><button id="mobile-menu" class="icon-button mobile-menu" aria-controls="sidebar" aria-expanded="false" data-i18n-label="openNavigation" aria-label="打开导航" data-icon="menu"></button><span class="desktop-crumb" data-icon="panel"></span><span class="desktop-crumb" data-i18n="workspace">工作台</span><span class="breadcrumb-divider desktop-crumb">/</span><strong id="breadcrumb">全部</strong></div>
       <div class="topbar-actions">
-        <button class="button secondary account-button" id="open-account" type="button" aria-haspopup="dialog"><span class="account-icon" data-icon="account"></span><span id="account-label">登录</span></button>
-        <button class="button primary" id="top-add"><span data-icon="plus"></span>新建点子</button>
+        <button class="button secondary language-toggle" id="language-toggle" type="button" lang="en" title="Switch to English" aria-label="Switch to English">EN</button>
+        <button class="button secondary account-button" id="open-account" type="button" aria-haspopup="dialog"><span class="account-icon" data-icon="account"></span><span id="account-label" data-i18n="signIn">登录</span></button>
+        <button class="button primary" id="top-add" type="button" data-i18n-label="newIdea" aria-label="新建待办" data-icon="plus"></button>
       </div>
     </header>
-    <div class="sync-notice" id="sync-notice" hidden><p id="sync-message" role="status"></p><button class="button secondary" type="button" id="retry-sync" hidden>重新加载</button></div>
+    <div class="sync-notice" id="sync-notice" hidden><p id="sync-message" role="status"></p><button class="button secondary" type="button" id="retry-sync" hidden data-i18n="retry">重新加载</button></div>
     <div class="workspace" id="workspace" data-layout="map">
       <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-copy"><div class="hero-label"><span data-icon="sprout"></span> 我的点子花园</div><h1 id="hero-title">让点子长出下一步<span>。</span></h1><p>记下想做的事，把大点子一步步拆成小行动。</p></div>
+        <div class="hero-copy"><div class="hero-label"><span data-icon="sprout"></span><span data-i18n="heroLabel">待办工作台</span></div><h1 id="hero-title"><span data-i18n="heroTitle">想做的事，随手记下</span><span class="hero-punctuation" data-i18n="heroPunctuation">。</span></h1><p data-i18n="heroDescription">把想做的事拆成几步，做完一步，就勾掉一步。</p></div>
         <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b><b></b><b></b><b></b><b></b></div>
       </section>
       <div class="workspace-columns">
         <section class="outline" aria-labelledby="outline-title">
           <div class="section-heading">
-            <div><h2 id="outline-title" tabindex="-1">全部点子</h2><p id="outline-description"></p></div>
-            <div class="view-controls">
-              <div class="view-switch" role="group" aria-label="显示方式">
-                <button id="show-map" type="button" aria-pressed="true" aria-controls="tree"><span data-icon="map"></span>思维导图</button>
-                <button id="show-outline" type="button" aria-pressed="false" aria-controls="tree"><span data-icon="all"></span>大纲</button>
-              </div>
-              <button id="collapse" class="button secondary"><span data-icon="fold"></span><span id="collapse-label">全部展开</span></button>
+            <div>
+              <h2 id="outline-title" tabindex="-1">全部</h2>
+              <p id="map-intro" hidden><span data-i18n="heroTitle">想做的事，随手记下</span><span data-i18n="heroPunctuation">。</span></p>
             </div>
+            <p id="outline-description"></p>
           </div>
-          <div class="status-switch" role="group" aria-label="完成状态">
-            <button type="button" data-status="all" aria-pressed="true" aria-controls="tree"><span data-icon="all"></span>全部点子<span class="status-count"></span></button>
-            <button type="button" data-status="active" aria-pressed="false" aria-controls="tree"><span data-icon="active"></span>待完成<span class="status-count"></span></button>
-            <button type="button" data-status="done" aria-pressed="false" aria-controls="tree"><span data-icon="done"></span>已完成<span class="status-count"></span></button>
-          </div>
-          <div class="tree-frame">
+          <div class="workspace-surface">
+            <div class="workspace-toolbar">
+              <div class="status-switch" role="group" data-i18n-label="completionStatus" aria-label="完成状态">
+                <button type="button" data-status="all" aria-pressed="true" aria-controls="tree"><span data-icon="all"></span><span data-i18n="allFilter">全部</span><span class="status-count"></span></button>
+                <button type="button" data-status="active" aria-pressed="false" aria-controls="tree"><span data-icon="active"></span><span data-i18n="toDo">待完成</span><span class="status-count"></span></button>
+                <button type="button" data-status="done" aria-pressed="false" aria-controls="tree"><span data-icon="done"></span><span data-i18n="completed">已完成</span><span class="status-count"></span></button>
+              </div>
+              <div class="view-controls">
+                <div class="view-switch" role="group" data-i18n-label="viewMode" aria-label="显示方式">
+                  <button id="show-map" type="button" aria-pressed="true" aria-controls="tree"><span data-icon="map"></span><span data-i18n="mindMap">图谱</span></button>
+                  <button id="show-outline" type="button" aria-pressed="false" aria-controls="tree"><span data-icon="all"></span><span data-i18n="outline">大纲</span></button>
+                </div>
+                <button id="collapse" class="button secondary"><span data-icon="fold"></span><span id="collapse-label">全部展开</span></button>
+              </div>
+            </div>
             <div class="map-toolbar" id="map-toolbar">
-              <span class="canvas-title"><span data-icon="map"></span>导图画布</span>
-              <span class="map-scroll-tip">点击标题查看内容，点击右侧数字展开分支</span>
+              <span class="map-scroll-tip" data-i18n="canvasHint">点标题看详情，点数字展开分支，做完就勾掉。</span>
               <div class="canvas-progress">
-                <progress id="map-meter" max="1" value="0" aria-label="导图完成进度"></progress>
+                <progress id="map-meter" max="1" value="0" data-i18n-label="mapProgress" aria-label="图谱完成进度"></progress>
                 <span id="map-progress"></span>
               </div>
             </div>
             <div id="tree"></div>
           </div>
-          <button class="add-row" id="bottom-add"><span data-icon="plus"></span><span id="bottom-add-label">添加一个点子</span></button>
         </section>
-        <aside class="insights" aria-label="工作区概览">
-          <section class="progress-card" aria-labelledby="progress-title"><div class="card-heading"><span class="card-icon" data-icon="chart"></span><h2 id="progress-title">完成进度</h2></div><div class="progress-number" id="progress-number"></div><progress id="progress" max="1" value="0" aria-label="已完成事项比例"></progress><p id="progress-description"></p></section>
-          <section class="shortcuts-card" aria-labelledby="shortcuts-title"><div class="card-heading"><span data-icon="keyboard"></span><h2 id="shortcuts-title">快捷键</h2></div><div><span>搜索点子</span><kbd>/</kbd></div><div><span>新建点子</span><kbd>N</kbd></div></section>
+        <aside class="insights" data-i18n-label="workspaceOverview" aria-label="工作区概览">
+          <section class="progress-card" aria-labelledby="progress-title"><div class="card-heading"><span class="card-icon" data-icon="chart"></span><h2 id="progress-title" data-i18n="progress">完成进度</h2></div><div class="progress-number" id="progress-number"></div><progress id="progress" max="1" value="0" data-i18n-label="completionRatio" aria-label="已完成事项比例"></progress><p id="progress-description"></p></section>
+          <section class="shortcuts-card" aria-labelledby="shortcuts-title"><div class="card-heading"><span data-icon="keyboard"></span><h2 id="shortcuts-title" data-i18n="shortcuts">快捷键</h2></div><div><span data-i18n="searchShortcut">搜索待办</span><kbd>/</kbd></div><div><span data-i18n="newIdea">新建待办</span><kbd>N</kbd></div></section>
         </aside>
       </div>
     </div>
   </main>
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="editor-form">
-      <div class="dialog-heading"><h2 id="editor-title"></h2><button type="button" class="icon-button close-dialog" aria-label="关闭" data-icon="close"></button></div>
+      <div class="dialog-heading"><h2 id="editor-title"></h2><button type="button" class="icon-button close-dialog" data-i18n-label="close" aria-label="关闭" data-icon="close"></button></div>
       <p class="editor-context" id="editor-context" hidden></p>
-      <label for="item-title">标题</label>
-      <input id="item-title" name="title" placeholder="写下你的点子或待办" required maxlength="180" autofocus>
-      <label for="item-content">内容</label>
-      <textarea id="item-content" name="content" rows="5" placeholder="补充这个事项的细节（选填）"></textarea>
+      <label for="item-title" data-i18n="title">标题</label>
+      <input id="item-title" name="title" data-i18n-placeholder="titlePlaceholder" placeholder="写下想做的事" required maxlength="180" autofocus>
+      <label for="item-content" data-i18n="content">内容</label>
+      <textarea id="item-content" name="content" rows="5" data-i18n-placeholder="contentPlaceholder" placeholder="记下细节或下一步（选填）"></textarea>
       <p id="editor-error" class="form-message" role="status" hidden></p>
-      <div class="dialog-actions"><button type="button" class="button secondary close-dialog">取消</button><button class="button primary" type="submit" id="submit-editor">保存</button></div>
+      <div class="dialog-actions"><button type="button" class="button secondary close-dialog" data-i18n="cancel">取消</button><button class="button primary" type="submit" id="submit-editor" data-i18n="save">保存</button></div>
     </form>
   </dialog>
   <dialog id="details-dialog" aria-labelledby="details-title">
     <div class="dialog-heading">
       <h2 id="details-title" tabindex="-1" autofocus></h2>
-      <button type="button" class="icon-button close-dialog" aria-label="关闭" data-icon="close"></button>
+      <button type="button" class="icon-button close-dialog" data-i18n-label="close" aria-label="关闭" data-icon="close"></button>
     </div>
     <p id="details-content"></p>
     <div class="dialog-actions">
-      <button type="button" class="button secondary" id="delete-details"><span data-icon="remove"></span>删除</button>
-      <button type="button" class="button secondary" id="edit-details"><span data-icon="edit"></span>编辑事项</button>
+      <button type="button" class="button secondary" id="delete-details"><span data-icon="remove"></span><span data-i18n="delete">删除</span></button>
+      <button type="button" class="button secondary" id="edit-details"><span data-icon="edit"></span><span data-i18n="editItem">编辑事项</span></button>
     </div>
   </dialog>
   <dialog id="search-dialog" aria-labelledby="search-title">
-    <div class="dialog-heading"><h2 id="search-title">搜索点子与待办</h2><button type="button" class="icon-button close-dialog" aria-label="关闭" data-icon="close"></button></div>
-    <input id="search-input" type="search" aria-label="关键词" placeholder="输入关键词" autofocus>
+    <div class="dialog-heading"><h2 id="search-title" data-i18n="search">搜索待办</h2><button type="button" class="icon-button close-dialog" data-i18n-label="close" aria-label="关闭" data-icon="close"></button></div>
+    <input id="search-input" type="search" data-i18n-label="keywords" aria-label="按标题搜索" data-i18n-placeholder="searchPlaceholder" placeholder="输入标题关键词" autofocus>
     <div id="search-results"></div>
   </dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title">
     <form method="dialog">
-      <div class="dialog-heading"><h2 id="delete-title">删除事项</h2></div>
+      <div class="dialog-heading"><h2 id="delete-title" data-i18n="deleteItem">删除事项</h2></div>
       <p id="delete-description"></p>
       <p id="delete-error" class="form-message" role="status" hidden></p>
-      <div class="dialog-actions"><button class="button secondary" value="cancel" autofocus>取消</button><button class="button danger" value="delete">删除</button></div>
+      <div class="dialog-actions"><button class="button secondary" value="cancel" autofocus data-i18n="cancel">取消</button><button class="button danger" value="delete" data-i18n="delete">删除</button></div>
     </form>
   </dialog>
   <dialog id="account-dialog" aria-labelledby="account-title">
-    <div class="dialog-heading"><h2 id="account-title">工作区账号</h2><button type="button" class="icon-button close-dialog" aria-label="关闭" data-icon="close"></button></div>
+    <div class="dialog-heading"><h2 id="account-title" data-i18n="accountTitle">我的账号</h2><button type="button" class="icon-button close-dialog" data-i18n-label="close" aria-label="关闭" data-icon="close"></button></div>
     <div id="account-guest">
-      <p class="account-copy">使用 Google 账号登录，在不同设备上查看和编辑你的点子。</p>
-      <button class="button secondary" id="google-login" type="button">使用 Google 登录</button>
+      <p class="account-copy" data-i18n="accountDescription">用 Google 登录，换台设备也能接着写、接着做。</p>
+      <button class="button secondary" id="google-login" type="button" data-i18n="googleSignIn">使用 Google 登录</button>
     </div>
     <div id="account-member" hidden>
       <p id="account-email" class="account-email"></p>
       <section class="import-panel" id="import-panel" hidden>
         <p id="import-copy" class="account-copy"></p>
-        <button class="button secondary" id="import-local" type="button">导入本地点子</button>
+        <button class="button secondary" id="import-local" type="button" data-i18n="importLocal">导入本地待办</button>
       </section>
-      <div class="dialog-actions"><button class="button secondary" id="google-logout" type="button">退出登录</button></div>
+      <div class="dialog-actions"><button class="button secondary" id="google-logout" type="button" data-i18n="signOut">退出登录</button></div>
     </div>
     <p id="account-message" class="form-message" role="status" hidden></p>
   </dialog>

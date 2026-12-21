@@ -10,7 +10,7 @@ const searchDialog = byId('search-dialog');
 const searchInput = byId('search-input');
 const deleteDialog = byId('delete-dialog');
 const accountDialog = byId('account-dialog');
-const viewNames = { all: '全部点子', active: '待完成', done: '已完成' };
+const viewNames = { all: 'allIdeas', active: 'toDo', done: 'completed' };
 const statusButtons = document.querySelectorAll('[data-status]');
 const colors = ['#427764', '#ad7659', '#77719d', '#527d8a'];
 const icons = {
@@ -23,23 +23,56 @@ function idea(id, title, children = [], done = false, content = '') {
   return { id, title, children, done, content };
 }
 
-const sample = [
-  idea('site', '做一个自己的点子网站', [
-    idea('research', '看看有哪些大纲和待办工具', [], true),
-    idea('features', '梳理首版功能', [
-      idea('nesting', '支持在点子下继续添加子项', [], true),
-      idea('completion', '勾选完成后划掉对应事项', [], true),
+function sampleIdeas(locale, labels = {}) {
+  const label = (key) => labels[key] ?? translate(locale, key);
+  return [
+    idea('site', label('sampleSite'), [
+      idea('research', label('sampleResearch'), [], true),
+      idea('features', label('sampleFeatures'), [
+        idea('nesting', label('sampleNesting'), [], true),
+        idea('completion', label('sampleCompletion'), [], true),
+      ]),
+      idea('publish', label('samplePublish'), [], false, label('samplePublishContent')),
+    ], false, label('sampleSiteContent')),
+    idea('trip', label('sampleTrip'), [
+      idea('destinations', label('sampleDestinations'), [], true),
+      idea('route', label('sampleRoute')),
     ]),
-    idea('publish', '把网站接到 notesomething.com', [], false, '把站点发布到静态托管，再绑定域名。上线后检查 HTTPS 是否可用。'),
-  ], false, '做一个可以随时记点子的网站。每个点子都能拆成待办，在同一张导图上查看和推进。'),
-  idea('trip', '计划一次周末短途旅行', [
-    idea('destinations', '列出想去的地方', [], true),
-    idea('route', '选一条当天能来回的路线'),
-  ]),
-  idea('books', '整理想读的书', [
-    idea('reading', '把收藏夹里的书加入清单'),
-  ]),
-];
+    idea('books', label('sampleBooks'), [
+      idea('reading', label('sampleReading')),
+    ]),
+  ];
+}
+
+const sampleSnapshots = new Set(['zh-CN', 'en'].map((locale) => JSON.stringify(sampleIdeas(locale))));
+// Older versions saved the unedited examples whenever users changed the view.
+const previousChineseSample = {
+  sampleSite: '做个随手记点子的网站',
+  sampleNesting: '支持在点子下继续添加子项',
+};
+sampleSnapshots.add(JSON.stringify(sampleIdeas('zh-CN', previousChineseSample)));
+sampleSnapshots.add(JSON.stringify(sampleIdeas('zh-CN', {
+  ...previousChineseSample,
+  sampleSite: '做一个自己的点子网站',
+  sampleSiteContent: '做一个可以随时记点子的网站。每个点子都能拆成待办，在同一张导图上查看和推进。',
+  samplePublishContent: '把站点发布到静态托管，再绑定域名。上线后检查 HTTPS 是否可用。',
+  sampleTrip: '计划一次周末短途旅行',
+  sampleBooks: '整理想读的书',
+})));
+sampleSnapshots.add(JSON.stringify(sampleIdeas('en', {
+  sampleSite: 'Build a personal ideas website',
+  sampleSiteContent: 'Build a site to capture ideas anytime. Break ideas into tasks and track them on one mind map.',
+  sampleResearch: 'Explore outliners and to-do apps',
+  samplePublish: 'Connect the site to notesomething.com',
+  samplePublishContent: 'Deploy to a static host, connect the domain, and verify that HTTPS works.',
+  sampleRoute: 'Pick a route for a day trip',
+  sampleBooks: 'Organize a reading list',
+  sampleReading: 'Add bookmarked books to the list',
+})));
+
+function isSample(items) {
+  return sampleSnapshots.has(JSON.stringify(items));
+}
 
 let selected = { type: 'all' };
 let editTarget;
@@ -59,11 +92,14 @@ let importCandidate;
 function readWorkspace(withSample = true) {
   try {
     const saved = localStorage.getItem(storageKey);
-    if (saved === null) return withSample ? { items: structuredClone(sample), folded: [] } : null;
+    if (saved === null) return withSample ? { items: sampleIdeas(language), folded: [] } : null;
     const data = JSON.parse(saved);
-    if (Array.isArray(data.items) && Array.isArray(data.folded)) return data;
+    if (Array.isArray(data.items) && Array.isArray(data.folded)) {
+      if (withSample && isSample(data.items)) data.items = sampleIdeas(language);
+      return data;
+    }
   } catch {
-    if (withSample) byId('save-status').textContent = '本地记录暂时无法读取';
+    if (withSample) setText('save-status', 'localReadFailed');
   }
   return null;
 }
@@ -87,19 +123,25 @@ function update(change) {
   change();
   try {
     localStorage.setItem(storageKey, JSON.stringify(workspace));
-    byId('save-status').textContent = '保存在当前浏览器';
+    setText('save-status', 'localSaved');
     saveFailed = false;
   } catch {
-    byId('save-status').textContent = '保存失败，请保持页面打开';
+    setText('save-status', 'localSaveFailed');
     saveFailed = true;
   }
   render();
 }
 
-function setMessage(id, message) {
+function setText(id, key) {
   const node = byId(id);
-  node.textContent = message;
-  node.hidden = !message;
+  if (key) node.dataset.i18n = key;
+  else delete node.dataset.i18n;
+  node.textContent = key ? t(key) : '';
+}
+
+function setMessage(id, key) {
+  setText(id, key);
+  byId(id).hidden = !key;
 }
 
 function syncNotice(message, retry = false) {
@@ -118,7 +160,7 @@ async function saveItems(change, write, errorId) {
   if (owner) {
     cloudWriting = true;
     workspaceVersion++;
-    byId('save-status').textContent = '正在保存…';
+    setText('save-status', 'saving');
     syncNotice('');
     if (errorId) setMessage(errorId, '');
     renderAccount();
@@ -126,10 +168,9 @@ async function saveItems(change, write, errorId) {
       await write(owner);
     } catch {
       if (account?.id === owner) {
-        const message = '云端保存失败，请检查网络后重试。';
-        byId('save-status').textContent = '保存失败';
-        if (errorId) setMessage(errorId, message);
-        else syncNotice(message);
+        setText('save-status', 'saveFailed');
+        if (errorId) setMessage(errorId, 'cloudSaveFailed');
+        else syncNotice('cloudSaveFailed');
       }
       return false;
     } finally {
@@ -137,7 +178,7 @@ async function saveItems(change, write, errorId) {
       renderAccount();
     }
     if (account?.id !== owner) return false;
-    byId('save-status').textContent = '已同步到云端';
+    setText('save-status', 'cloudSynced');
   }
   update(change);
   return true;
@@ -203,8 +244,11 @@ function iconButton(icon, label, onClick) {
 
 function setMenu(open) {
   byId('sidebar').classList.toggle('open', open);
-  byId('mobile-menu').setAttribute('aria-expanded', open);
-  byId('mobile-menu').setAttribute('aria-label', open ? '关闭导航' : '打开导航');
+  const menu = byId('mobile-menu');
+  const label = open ? 'closeNavigation' : 'openNavigation';
+  menu.dataset.i18nLabel = label;
+  menu.setAttribute('aria-expanded', open);
+  menu.setAttribute('aria-label', t(label));
 }
 
 function selectView(selection) {
@@ -241,6 +285,10 @@ function scope() {
   return project ? [project] : workspace.items;
 }
 
+function unfinishedFirst({ item: first }, { item: second }) {
+  return Number(Boolean(first.done)) - Number(Boolean(second.done));
+}
+
 function visibleNodes(items) {
   const nodes = [];
   for (const item of items) {
@@ -248,7 +296,7 @@ function visibleNodes(items) {
     const matches = selected.type === 'active' ? !item.done : selected.type === 'done' ? item.done : true;
     if (matches || children.length) nodes.push({ item, children, matches });
   }
-  return nodes;
+  return selected.type === 'done' ? nodes : nodes.sort(unfinishedFirst);
 }
 
 function branchIds(nodes) {
@@ -287,14 +335,14 @@ function renderNode({ item, children, matches }, depth, color) {
   const expanded = isExpanded(item.id);
 
   if (children.length) {
-    const disclosureWord = expanded ? '折叠：' : '展开：';
-    const disclosure = iconButton('right', disclosureWord + item.title, () => toggleBranch(item.id));
+    const disclosureWord = expanded ? 'collapseBranch' : 'expandBranch';
+    const disclosure = iconButton('right', t(disclosureWord, item.title), () => toggleBranch(item.id));
     disclosure.classList.add('disclosure');
     disclosure.id = 'disclosure-' + item.id;
     disclosure.setAttribute('aria-expanded', expanded);
     disclosure.setAttribute('aria-controls', 'children-' + item.id);
     if (map) {
-      disclosure.title = disclosureWord + children.length + ' 个子项';
+      disclosure.title = t(disclosureWord, t('subtaskCount', children.length));
       disclosure.append(element('span', expanded ? '−' : children.length));
     }
     row.append(disclosure);
@@ -326,11 +374,11 @@ function renderNode({ item, children, matches }, depth, color) {
   label.setAttribute('aria-haspopup', 'dialog');
   label.addEventListener('click', () => openDetails(item.id));
   const actions = element('div', undefined, 'row-actions');
-  actions.append(iconButton('plus', '添加子项：' + item.title, () => openEditor('child', item.id)));
+  actions.append(iconButton('plus', t('addSubtaskTo', item.title), () => openEditor('child', item.id)));
   if (!map) {
     actions.append(
-      iconButton('edit', '编辑：' + item.title, () => openEditor('rename', item.id)),
-      iconButton('remove', '删除：' + item.title, () => openDelete(item.id))
+      iconButton('edit', t('editNamedItem', item.title), () => openEditor('rename', item.id)),
+      iconButton('remove', t('deleteNamedItem', item.title), () => openDelete(item.id))
     );
   }
   row.append(check, label, actions);
@@ -352,10 +400,13 @@ let connectorObserver;
 
 function drawConnectors(diagram, canvas) {
   const bounds = diagram.getBoundingClientRect();
-  canvas.width = bounds.width;
-  canvas.height = bounds.height;
+  const scale = Math.min(window.devicePixelRatio, 8192 / Math.max(bounds.width, bounds.height));
+  canvas.width = Math.ceil(bounds.width * scale);
+  canvas.height = Math.ceil(bounds.height * scale);
   const pen = canvas.getContext('2d');
-  pen.lineWidth = 1.6;
+  if (!pen) return;
+  pen.scale(scale, scale);
+  pen.lineWidth = 1.8;
   pen.lineCap = 'round';
   for (const row of diagram.querySelectorAll('.row')) {
     const parent = row.parentElement.parentElement;
@@ -383,7 +434,7 @@ function render() {
   const completed = all.filter(({ item }) => item.done).length;
   const active = [...walk(activeProjects())].filter(({ item }) => !item.done).length;
   const counts = { all: workspace.items.length, active, done: completed };
-  const title = selected.type === 'project' ? current[0].title : viewNames[selected.type];
+  const title = selected.type === 'project' ? current[0].title : t(viewNames[selected.type]);
   const entries = selected.type === 'project' ? [...walk(current)] : all;
   const done = entries.filter(({ item }) => item.done).length;
   const nodes = visibleNodes(current);
@@ -397,21 +448,22 @@ function render() {
     button.setAttribute('aria-pressed', type === selected.type);
     button.querySelector('.status-count').textContent = counts[type];
   }
-  byId('projects').replaceChildren(...workspace.items.map((item, index) =>
-    projectButton(item, colors[index % colors.length])
-  ));
+  const projects = workspace.items.map((item, index) => ({ item, color: colors[index % colors.length] }));
+  projects.sort(unfinishedFirst);
+  byId('projects').replaceChildren(...projects.map(({ item, color }) => projectButton(item, color)));
   byId('breadcrumb').textContent = title;
   byId('outline-title').textContent = title;
+  byId('map-intro').hidden = !map || selected.type !== 'all';
   const summaryCount = selected.type in counts && selected.type !== 'all' ? counts[selected.type] : entries.length;
   byId('outline-description').textContent =
-    (selected.type === 'all' ? counts.all + ' 个点子 · ' : '') + summaryCount + ' 个事项';
+    (selected.type === 'all' ? t('ideaCount', counts.all) + ' · ' : '') + t('itemCount', summaryCount);
 
   const tree = byId('tree');
   connectorObserver?.disconnect();
   tree.tabIndex = map ? 0 : -1;
   if (map) {
     tree.setAttribute('role', 'region');
-    tree.setAttribute('aria-label', '点子导图');
+    tree.setAttribute('aria-label', t('mindMap'));
   } else {
     tree.removeAttribute('role');
     tree.removeAttribute('aria-label');
@@ -443,21 +495,19 @@ function render() {
       tree.replaceChildren(list);
     }
   } else {
-    const empty = { all: '还没有点子，先记下你想做的事。', active: '没有待完成的事项。', done: '还没有完成的事项。' };
-    tree.replaceChildren(element('p', empty[selected.type], 'empty'));
+    const empty = { all: 'emptyAll', active: 'emptyActive', done: 'emptyDone' };
+    tree.replaceChildren(element('p', t(empty[selected.type]), 'empty'));
   }
   const branches = branchIds(nodes);
   byId('collapse').hidden = !branches.length;
   byId('collapse-label').textContent =
-    branches.some(isExpanded) ? '全部折叠' : '全部展开';
-  byId('bottom-add').hidden = selected.type === 'done';
-  byId('bottom-add-label').textContent = selected.type === 'project' ? '添加子项' : '添加一个点子';
+    t(branches.some(isExpanded) ? 'collapseAll' : 'expandAll');
   const ratio = entries.length ? done / entries.length : 0;
   byId('progress').value = ratio;
   byId('map-meter').value = ratio;
   byId('progress-number').textContent = Math.round(ratio * 100) + '%';
-  byId('progress-description').textContent = done + ' / ' + entries.length + ' 个事项已完成';
-  byId('map-progress').textContent = done + ' / ' + entries.length + ' 已完成';
+  byId('progress-description').textContent = t('completedItems', done, entries.length);
+  byId('map-progress').textContent = t('completedShort', done, entries.length);
   decorateIcons();
 }
 
@@ -468,7 +518,7 @@ function openDetails(id) {
   const content = entry.item.content ?? '';
   byId('details-title').textContent = entry.item.title;
   const body = byId('details-content');
-  body.textContent = content || '还没有内容。';
+  body.textContent = content || t('noContent');
   body.classList.toggle('missing-content', !content);
   detailsDialog.showModal();
 }
@@ -477,11 +527,11 @@ function openEditor(mode, id) {
   if (!canEdit()) return;
   const entry = id ? find(id) : undefined;
   if (id && !entry) return;
-  const titles = { root: '新建点子', child: '添加子项', rename: '编辑事项' };
+  const titles = { root: 'newIdea', child: 'addSubtask', rename: 'editItem' };
   editTarget = { mode, id };
   setMessage('editor-error', '');
-  byId('editor-title').textContent = titles[mode];
-  byId('editor-context').textContent = mode === 'child' ? '添加到「' + entry.item.title + '」' : '';
+  byId('editor-title').textContent = t(titles[mode]);
+  byId('editor-context').textContent = mode === 'child' ? t('childContext', entry.item.title) : '';
   byId('editor-context').hidden = mode !== 'child';
   titleInput.value = mode === 'rename' ? entry.item.title : '';
   contentInput.value = mode === 'rename' ? entry.item.content ?? '' : '';
@@ -498,8 +548,9 @@ function openDelete(id) {
   deleteTarget = id;
   setMessage('delete-error', '');
   const count = [...walk(entry.item.children)].length;
-  byId('delete-description').textContent = '删除「' + entry.item.title + '」'
-    + (count ? '及其 ' + count + ' 个子项？' : '？');
+  byId('delete-description').textContent = count
+    ? t('confirmDeleteBranch', entry.item.title, t('subtaskCount', count))
+    : t('confirmDelete', entry.item.title);
   deleteDialog.returnValue = 'cancel';
   deleteDialog.showModal();
 }
@@ -518,7 +569,7 @@ function renderSearch() {
   for (const { item, ancestors } of walk(workspace.items)) {
     if (!item.title.toLocaleLowerCase().includes(query)) continue;
     const button = element('button', item.title, 'search-result');
-    button.append(element('small', ['全部点子', ...ancestors.map((parent) => parent.title)].join(' / ')));
+    button.append(element('small', [t('allIdeas'), ...ancestors.map((parent) => parent.title)].join(' / ')));
     button.addEventListener('click', () => {
       selected = { type: 'project', id: (ancestors[0] ?? item).id };
       searchDialog.close();
@@ -527,7 +578,7 @@ function renderSearch() {
     });
     results.append(button);
   }
-  if (!results.children.length) results.append(element('p', '没有匹配的事项。', 'empty'));
+  if (!results.children.length) results.append(element('p', t('noResults'), 'empty'));
 }
 
 function openSearch() {
@@ -540,7 +591,7 @@ function openSearch() {
 
 async function patchCloudItem(owner, id, patch) {
   const row = await cloudResult(cloud.from('ideas').update(patch).eq('user_id', owner).eq('id', id).select('id').maybeSingle());
-  if (!row) throw new Error('事项已从云端移除');
+  if (!row) throw new Error('Item was removed from the cloud');
 }
 
 byId('editor-form').addEventListener('submit', async (event) => {
@@ -548,7 +599,7 @@ byId('editor-form').addEventListener('submit', async (event) => {
   if (!canEdit()) return;
   const title = titleInput.value.trim();
   if (!title) {
-    titleInput.setCustomValidity('请输入标题。');
+    titleInput.setCustomValidity(t('titleRequired'));
     titleInput.reportValidity();
     return;
   }
@@ -634,9 +685,7 @@ for (const button of statusButtons) {
   button.addEventListener('click', () => selectView({ type: button.dataset.status }));
 }
 
-for (const id of ['top-add', 'sidebar-add']) byId(id).addEventListener('click', () => openEditor('root'));
-byId('bottom-add').addEventListener('click', () => selected.type === 'project'
-  ? openEditor('child', selected.id) : openEditor('root'));
+byId('top-add').addEventListener('click', () => openEditor('root'));
 byId('search-trigger').addEventListener('click', openSearch);
 byId('mobile-menu').addEventListener('click', () => setMenu(!byId('sidebar').classList.contains('open')));
 searchInput.addEventListener('input', renderSearch);
@@ -685,7 +734,7 @@ window.addEventListener('storage', (event) => {
 function renderAccount() {
   const signedIn = Boolean(account);
   const locked = !authReady || (signedIn && !cloudReady);
-  byId('account-label').textContent = signedIn ? '账号' : '登录';
+  setText('account-label', signedIn ? 'account' : 'signIn');
   byId('account-guest').hidden = signedIn;
   byId('account-member').hidden = !signedIn;
   byId('account-email').textContent = account?.email ?? '';
@@ -693,9 +742,11 @@ function renderAccount() {
   byId('google-logout').disabled = accountBusy || cloudWriting;
   byId('import-panel').hidden = !signedIn || !importCandidate;
   byId('import-local').disabled = locked || accountBusy || cloudWriting || cloudLoading;
+  if (importCandidate) byId('import-copy').textContent = t('importDescription', t('ideaCount', importCandidate.items.length));
   byId('workspace').inert = locked;
   byId('projects').inert = locked;
-  for (const id of ['search-trigger', 'top-add', 'sidebar-add']) byId(id).disabled = locked;
+  byId('search-trigger').disabled = locked;
+  byId('top-add').disabled = locked;
 }
 
 function showImportOption() {
@@ -705,11 +756,10 @@ function showImportOption() {
     const key = storageKey + '.import.' + account.id;
     const receipt = JSON.parse(localStorage.getItem(key));
     const items = readWorkspace(false)?.items;
-    if (receipt?.complete || !items?.length || JSON.stringify(items) === JSON.stringify(sample)) return;
+    if (receipt?.complete || !items?.length || isSample(items)) return;
     importCandidate = { items, key, id: receipt?.id };
-    byId('import-copy').textContent = `把当前浏览器里的 ${items.length} 个点子及其子项复制到此账号。`;
   } catch {
-    setMessage('account-message', '暂时无法读取本地记录。');
+    setMessage('account-message', 'importReadFailed');
   }
 }
 
@@ -720,21 +770,21 @@ async function refreshCloud() {
   const initial = !cloudReady;
   cloudLoading = true;
   renderAccount();
-  if (initial) syncNotice('正在加载云端工作区…');
+  if (initial) syncNotice('cloudLoading');
   try {
     const items = await loadCloudItems(cloud, owner);
     if (version !== workspaceVersion || (cloudReady && (editor.open || deleteDialog.open || detailsDialog.open))) return false;
     workspace.items = items;
     cloudReady = true;
-    byId('save-status').textContent = '已连接云端';
+    setText('save-status', 'cloudConnected');
     syncNotice('');
     render();
     if (searchDialog.open) renderSearch();
     return true;
   } catch {
     if (initial && version === workspaceVersion) {
-      byId('save-status').textContent = '连接失败';
-      syncNotice('暂时无法加载云端点子，请检查网络后重试。', true);
+      setText('save-status', 'cloudConnectionFailed');
+      syncNotice('cloudLoadFailed', true);
     }
     return false;
   } finally {
@@ -769,15 +819,15 @@ function useAccount(user) {
     } catch {
       // Start with the default view when preferences cannot be read.
     }
-    byId('save-mode').textContent = '云端工作区';
-    byId('save-status').textContent = '正在连接…';
+    setText('save-mode', 'cloudWorkspace');
+    setText('save-status', 'cloudConnecting');
     showImportOption();
     if (importCandidate && !accountDialog.open) accountDialog.showModal();
     void refreshCloud();
   } else {
     workspace = saveFailed ? localWorkspace : readWorkspace() ?? localWorkspace;
-    byId('save-mode').textContent = '本地工作区';
-    byId('save-status').textContent = saveFailed ? '保存失败，请保持页面打开' : '保存在当前浏览器';
+    setText('save-mode', 'localWorkspace');
+    setText('save-status', saveFailed ? 'localSaveFailed' : 'localSaved');
   }
   renderAccount();
   render();
@@ -795,7 +845,7 @@ byId('open-account').addEventListener('click', () => {
 byId('google-login').addEventListener('click', async () => {
   accountBusy = true;
   renderAccount();
-  setMessage('account-message', '正在前往 Google…');
+  setMessage('account-message', 'googleRedirect');
   try {
     const next = new URL(location.href);
     next.search = '';
@@ -803,7 +853,7 @@ byId('google-login').addEventListener('click', async () => {
     await cloudResult(cloud.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: next.href } }));
   } catch {
     accountBusy = false;
-    setMessage('account-message', '暂时无法打开 Google 登录，请稍后重试。');
+    setMessage('account-message', 'googleRedirectFailed');
     renderAccount();
   }
 });
@@ -816,7 +866,7 @@ byId('google-logout').addEventListener('click', async () => {
     useAccount(null);
     accountDialog.close();
   } catch {
-    setMessage('account-message', '退出登录失败，请稍后重试。');
+    setMessage('account-message', 'signOutFailed');
   } finally {
     accountBusy = false;
     renderAccount();
@@ -834,7 +884,7 @@ byId('import-local').addEventListener('click', async () => {
   const owner = account.id;
   accountBusy = true;
   renderAccount();
-  setMessage('account-message', '正在导入…');
+  setMessage('account-message', 'importing');
   try {
     localStorage.setItem(key, JSON.stringify({ id }));
     const ids = new Map();
@@ -850,14 +900,14 @@ byId('import-local').addEventListener('click', async () => {
       showImportOption();
       const refreshed = await refreshCloud();
       if (account?.id === owner) {
-        setMessage('account-message', refreshed ? '已导入到云端工作区。' : '已导入，请重新加载工作区查看。');
-        if (!refreshed) syncNotice('导入已完成，重新加载即可查看。', true);
+        setMessage('account-message', refreshed ? 'imported' : 'importedReload');
+        if (!refreshed) syncNotice('importedReload', true);
       }
     }
   } catch {
     if (account?.id === owner) {
       showImportOption();
-      setMessage('account-message', '导入暂未完成，请检查网络和浏览器存储后重试。');
+      setMessage('account-message', 'importFailed');
     }
   } finally {
     accountBusy = false;
@@ -873,13 +923,13 @@ window.addEventListener('focus', () => {
 async function startAuth() {
   if (!cloudConfig.url || !cloudConfig.publishableKey) {
     authReady = true;
-    authMessage = 'Google 登录尚未配置。';
+    authMessage = 'googleNotConfigured';
     renderAccount();
     return;
   }
   const query = new URLSearchParams(location.search);
   if (query.has('error') || new URLSearchParams(location.hash.slice(1)).has('error')) {
-    authMessage = 'Google 登录未完成，请重试。';
+    authMessage = 'googleSignInFailed';
     history.replaceState(null, '', location.pathname);
   }
   renderAccount();
@@ -889,7 +939,7 @@ async function startAuth() {
       // Supabase awaits auth listeners before releasing its session lock.
       setTimeout(() => {
         if (event === 'INITIAL_SESSION' && query.has('code') && !session) {
-          authMessage = 'Google 登录未完成，请重试。';
+          authMessage = 'googleSignInFailed';
           history.replaceState(null, '', location.pathname);
           setMessage('account-message', authMessage);
           if (!accountDialog.open) accountDialog.showModal();
@@ -899,10 +949,24 @@ async function startAuth() {
     });
   } catch {
     authReady = true;
-    authMessage = '登录服务暂时无法连接，请刷新页面重试。';
+    authMessage = 'authUnavailable';
     renderAccount();
   }
 }
 
+byId('language-toggle').addEventListener('click', () => {
+  language = language === 'en' ? 'zh-CN' : 'en';
+  try {
+    localStorage.setItem(languageKey, language);
+  } catch {
+    // The selected language still applies to the open page.
+  }
+  if (!account && isSample(workspace.items)) workspace.items = sampleIdeas(language);
+  applyLanguage();
+  render();
+  renderAccount();
+});
+
+applyLanguage();
 render();
 void startAuth();
