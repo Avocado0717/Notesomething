@@ -22,6 +22,10 @@ async function cloudResult(request) {
 
 async function loadCloudItems(client, owner) {
   const rows = await cloudResult(client.rpc('read_ideas', { owner }));
+  return buildCloudItems(rows);
+}
+
+function buildCloudItems(rows) {
   const items = new Map(rows.map(({ id, title, content, done }) => [id, { id, title, content, done, children: [] }]));
   const roots = [];
   for (const { id, parent_id } of rows) {

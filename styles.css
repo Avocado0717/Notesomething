@@ -193,6 +193,44 @@ dialog textarea { resize: vertical; min-height: 100px; }
 .row:focus-visible { outline: 2px solid #527657; outline-offset: -1px; }
 .editor-context { color: var(--muted); margin-bottom: 14px; overflow-wrap: anywhere; }
 #delete-description { overflow-wrap: anywhere; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#editor.batch { max-width: min(calc(100% - 28px), 660px); }
+.draft-hint { color: var(--muted); font-size: 13px; }
+.draft-shortcuts { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin: 10px 0 13px; }
+.draft-shortcuts kbd { padding-inline: 5px; }
+#draft-list { border: 1px solid var(--line); border-radius: 11px; background: #f8f9f3; padding: 6px; }
+.draft-row { margin-inline-start: calc(var(--depth) * clamp(7px, 2.5vw, 23px)); padding: 2px 0; }
+.draft-line { display: flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 3px 0 9px; border: 1px solid transparent; border-radius: 7px; }
+.draft-line:focus-within { background: var(--paper); border-color: #c9d8c3; }
+.draft-bullet { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #6e8a70; }
+dialog .draft-line input { flex: 1; min-width: 0; margin: 0; padding: 7px; border: 0; background: transparent; }
+dialog .draft-line input:focus { outline: none; }
+.draft-line .icon-button { width: 27px; height: 32px; }
+.draft-line .icon-button:disabled { opacity: .32; cursor: default; background: transparent; }
+.draft-line .has-note { color: var(--green); background: var(--accent); }
+dialog .draft-row textarea { margin: 4px 0; min-height: 56px; background: var(--paper); }
+.draft-add { margin-top: 8px; color: var(--green); }
+.draft-add:hover { background: var(--accent); }
+#details-dialog .dialog-actions { flex-wrap: wrap; }
+
+.row { position: relative; }
+.move-grip { width: 19px; touch-action: none; cursor: grab; }
+.move-grip .glyph::before { top: 3px; left: 4px; width: 2px; height: 2px; border-radius: 50%; background: currentColor; box-shadow: 0 4px currentColor, 0 8px currentColor, 5px 0 currentColor, 5px 4px currentColor, 5px 8px currentColor; }
+[data-icon="indent"] > .glyph, [data-icon="outdent"] > .glyph { background: linear-gradient(currentColor, currentColor) 3px 7px / 9px 1.5px no-repeat; }
+[data-icon="indent"] > .glyph::before, [data-icon="outdent"] > .glyph::before { top: 5px; left: 7px; width: 6px; height: 6px; border-top: 1.5px solid; border-right: 1.5px solid; transform: rotate(45deg); }
+[data-icon="outdent"] > .glyph { transform: scaleX(-1); }
+[data-icon="note"] > .glyph::before { inset: 1px 2px; border: 1.5px solid; border-radius: 3px; }
+[data-icon="note"] > .glyph::after { top: 5px; left: 5px; right: 5px; height: 1.5px; background: currentColor; box-shadow: 0 3px currentColor; }
+body[data-dragging], body[data-dragging] * { cursor: grabbing !important; user-select: none; }
+.row.drag-source { opacity: .45; }
+.row[data-drop="before"]::after, .row[data-drop="after"]::after {
+  content: ""; position: absolute; z-index: 1; left: 0; right: 0; height: 3px; border-radius: 3px; background: #669453; pointer-events: none;
+}
+.row[data-drop="before"]::after { top: -3px; }
+.row[data-drop="after"]::after { bottom: -3px; }
+.row[data-drop="inside"], .row[data-drop="inside"]:focus-within { outline: 2px solid #669453; outline-offset: 2px; }
+.move-root { text-align: center; padding: 10px; margin: 8px 12px 12px; border: 1px dashed #9aab91; border-radius: 8px; color: var(--green); font-size: 12px; }
+.move-root[data-drop] { background: var(--accent); border-color: #669453; }
 
 .view-controls, .view-switch, .view-switch button {
   display: flex;
@@ -295,7 +333,7 @@ dialog textarea { resize: vertical; min-height: 100px; }
   position: relative;
   flex: 0 0 var(--node-width);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   gap: 9px;
   width: var(--node-width);
   min-height: 46px;
@@ -307,6 +345,8 @@ dialog textarea { resize: vertical; min-height: 100px; }
   box-shadow: inset 0 1px #ffffff60, 0 3px 7px #24362a0d;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
+.map-diagram .move-grip { color: inherit; opacity: .82; }
+.map-diagram .move-grip:hover { background: #ffffff33; opacity: 1; }
 .map-diagram .row.root {
   --node-fill: color-mix(in srgb, var(--branch-color) 66%, #17241e);
   --node-edge: color-mix(in srgb, var(--branch-color) 75%, #17241e);
@@ -385,6 +425,10 @@ dialog textarea { resize: vertical; min-height: 100px; }
   [data-layout="map"] .map-diagram { padding-inline: 30px; }
 }
 @media (max-width: 640px) {
+  .draft-line { padding-inline: 5px 0; gap: 0; }
+  .draft-line .icon-button { width: 23px; }
+  .draft-shortcuts { display: none; }
+  .move-grip { width: 21px; min-height: 34px; }
   .section-heading { align-items: baseline; flex-wrap: wrap; }
   .view-controls { gap: 6px; }
   .workspace-toolbar { padding: 9px; gap: 8px 10px; }
