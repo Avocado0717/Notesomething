@@ -29,6 +29,12 @@ python3 -m http.server 8080 --bind 127.0.0.1
 2. 在托管服务中添加自定义域名 `www.notesomething.com`，然后按服务提供的目标值添加 `www` 的 DNS 记录。
 3. 等托管服务签发证书后，通过 `https://www.notesomething.com` 验证真实 Google 登录和保存。首次导入要打开原来记录点子的网址，登录同一 Google 账号后从账号面板执行导入。
 
+### GitHub Actions 自动部署
+
+推送到 `main` 时，GitHub Actions 会用 Wrangler 把上述五个静态文件发布到现有的 `notesomething` Pages 项目。也可以在仓库的 **Actions → Deploy NoteSomething → Run workflow** 手动发布 `main`。
+
+在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中设置变量 `CLOUDFLARE_ACCOUNT_ID`，并添加密钥 `CLOUDFLARE_API_TOKEN`。在 Cloudflare 为托管该项目的账号创建令牌，权限选 **Account → Cloudflare Pages → Edit**。令牌值只保存到 GitHub Actions 的密钥设置中。
+
 ## 产品参考
 
 - 国内的幕布用树状大纲拆解想法，也提供思维导图。本站借鉴了缩进和层级组织方式。 [幕布官网](https://mubu.com/home)
