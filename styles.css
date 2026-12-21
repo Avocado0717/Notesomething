@@ -51,9 +51,11 @@ kbd { font: 11px/1.2 ui-monospace, monospace; min-width: 21px; padding: 3px 5px;
 .breadcrumb strong { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .breadcrumb-divider { color: #a8b0a0; }
 .topbar-actions { display: flex; flex: none; align-items: center; gap: 8px; }
-.account-button { min-height: 37px; }
+.account-button.is-signed-in { background: #eef4e7; border-color: #d3e2cd; color: var(--green); }
+.account-button.is-signed-in:hover { background: #e1ecd9; }
+.account-button:not(.is-signed-in) [data-icon="done"],
+.account-button.is-signed-in [data-icon="account"] { display: none; }
 .language-toggle { min-width: 43px; }
-.account-icon .glyph { font-size: 15px; }
 button:disabled { opacity: .58; cursor: default; }
 .mobile-menu { display: none !important; }
 .button { border-radius: 9px; min-height: 36px; padding: 7px 11px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; font-size: 13px; font-weight: 650; }

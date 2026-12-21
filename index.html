@@ -27,7 +27,11 @@
       <div class="breadcrumb"><button id="mobile-menu" class="icon-button mobile-menu" aria-controls="sidebar" aria-expanded="false" data-i18n-label="openNavigation" aria-label="打开导航" data-icon="menu"></button><span class="desktop-crumb" data-icon="panel"></span><span class="desktop-crumb" data-i18n="workspace">工作台</span><span class="breadcrumb-divider desktop-crumb">/</span><strong id="breadcrumb">全部</strong></div>
       <div class="topbar-actions">
         <button class="button secondary language-toggle" id="language-toggle" type="button" lang="en" title="Switch to English" aria-label="Switch to English">EN</button>
-        <button class="button secondary account-button" id="open-account" type="button" aria-haspopup="dialog"><span class="account-icon" data-icon="account"></span><span id="account-label" data-i18n="signIn">登录</span></button>
+        <button class="button secondary account-button" id="open-account" type="button" aria-haspopup="dialog" aria-controls="account-dialog">
+          <span data-icon="account" aria-hidden="true"></span>
+          <span data-icon="done" aria-hidden="true"></span>
+          <span id="account-label" data-i18n="signIn">登录</span>
+        </button>
         <button class="button primary" id="top-add" type="button" data-i18n-label="newIdea" aria-label="新建待办" data-icon="plus"></button>
       </div>
     </header>

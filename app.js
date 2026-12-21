@@ -734,7 +734,8 @@ window.addEventListener('storage', (event) => {
 function renderAccount() {
   const signedIn = Boolean(account);
   const locked = !authReady || (signedIn && !cloudReady);
-  setText('account-label', signedIn ? 'account' : 'signIn');
+  byId('open-account').classList.toggle('is-signed-in', signedIn);
+  setText('account-label', signedIn ? 'signedIn' : 'signIn');
   byId('account-guest').hidden = signedIn;
   byId('account-member').hidden = !signedIn;
   byId('account-email').textContent = account?.email ?? '';

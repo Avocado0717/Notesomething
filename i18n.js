@@ -79,7 +79,7 @@ const messages = {
   cloudLoading: ['正在加载云端工作区…', 'Loading your ideas…'],
   cloudConnectionFailed: ['连接失败', 'Couldn’t connect'],
   cloudLoadFailed: ['暂时无法加载云端记录，请检查网络后重试。', 'Couldn’t load your ideas. Check your connection and try again.'],
-  account: ['账号', 'Account'],
+  signedIn: ['已登录', 'Signed in'],
   accountTitle: ['我的账号', 'Your account'],
   accountDescription: ['用 Google 登录，换台设备也能接着写、接着做。', 'Sign in with Google to keep your ideas in sync across devices.'],
   signIn: ['登录', 'Sign in'],
