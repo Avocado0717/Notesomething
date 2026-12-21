@@ -95,10 +95,13 @@
         <textarea id="item-content" name="content" rows="5" data-i18n-placeholder="contentPlaceholder" placeholder="记下细节或下一步（选填）"></textarea>
       </div>
       <div id="batch-editor" hidden>
-        <p id="draft-hint" class="draft-hint" data-i18n="draftHint">每行一条。空行可粘贴多行，缩进可创建子项。</p>
+        <p id="draft-hint" class="draft-hint" data-i18n="draftHint">每行一条，可粘贴多行。拖动左侧手柄调整顺序或层级。</p>
         <div class="draft-shortcuts" aria-hidden="true"><span><kbd>Enter</kbd> <span data-i18n="addRow">加一行</span></span><span><kbd>Tab</kbd> <span data-i18n="indent">缩进</span></span><span><kbd>Shift</kbd> + <kbd>Tab</kbd> <span data-i18n="outdent">减少缩进</span></span></div>
         <div id="draft-list" aria-describedby="draft-hint"></div>
-        <button type="button" class="button draft-add" id="draft-add"><span data-icon="plus"></span><span data-i18n="addRow">加一行</span></button>
+        <div class="draft-footer">
+          <button type="button" class="button draft-add" id="draft-add"><span data-icon="plus"></span><span data-i18n="addRow">加一行</span></button>
+          <div id="draft-move-root" class="move-root" data-i18n="moveToRoot" hidden>拖到这里移到最外层</div>
+        </div>
       </div>
       <p id="editor-error" class="form-message" role="status" hidden></p>
       <div class="dialog-actions"><button type="button" class="button secondary close-dialog" data-i18n="cancel">取消</button><button class="button primary" type="submit" id="submit-editor" data-i18n="save">保存</button></div>
@@ -110,6 +113,7 @@
       <button type="button" class="icon-button close-dialog" data-i18n-label="close" aria-label="关闭" data-icon="close"></button>
     </div>
     <p id="details-content"></p>
+    <dl class="details-meta"><dt data-i18n="itemId">待办编号</dt><dd><code id="details-id"></code></dd></dl>
     <div class="dialog-actions">
       <button type="button" class="button secondary" id="add-details"><span data-icon="plus"></span><span data-i18n="addSubtask">添加子项</span></button>
       <button type="button" class="button secondary" id="delete-details"><span data-icon="remove"></span><span data-i18n="delete">删除</span></button>
@@ -141,7 +145,10 @@
         <p id="import-copy" class="account-copy"></p>
         <button class="button secondary" id="import-local" type="button" data-i18n="importLocal">导入本地待办</button>
       </section>
-      <div class="dialog-actions"><button class="button secondary" id="google-logout" type="button" data-i18n="signOut">退出登录</button></div>
+      <div class="dialog-actions account-actions">
+        <button class="button secondary" id="google-switch" type="button" data-i18n="switchAccount">切换账号</button>
+        <button class="button secondary" id="google-logout" type="button" data-i18n="signOut">退出登录</button>
+      </div>
     </div>
     <p id="account-message" class="form-message" role="status" hidden></p>
   </dialog>

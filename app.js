@@ -334,6 +334,7 @@ function renderNode({ item, children, matches }, depth, color) {
   row.classList.toggle('root', depth === 0);
   row.classList.toggle('context', !matches);
   row.id = 'item-' + item.id;
+  row.dataset.moveId = item.id;
   row.tabIndex = -1;
   const expanded = isExpanded(item.id);
 
@@ -385,12 +386,7 @@ function renderNode({ item, children, matches }, depth, color) {
     );
   }
   row.append(check, label, actions);
-  const grip = iconButton('grip', t('moveItem', item.title));
-  grip.classList.add('move-grip');
-  grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight');
-  grip.addEventListener('pointerdown', (event) => startDrag(event, item.id, row));
-  grip.addEventListener('keydown', (event) => moveWithKeys(event, item.id));
-  row.prepend(grip);
+  row.prepend(moveGrip(row, t('moveItem', item.title), (event) => moveWithKeys(event, item.id)));
   container.append(row);
 
   if (children.length) {
@@ -527,6 +523,7 @@ function openDetails(id) {
   detailsTarget = id;
   const content = entry.item.content ?? '';
   byId('details-title').textContent = entry.item.title;
+  byId('details-id').textContent = entry.item.id;
   const body = byId('details-content');
   body.textContent = content || t('noContent');
   body.classList.toggle('missing-content', !content);
@@ -570,28 +567,61 @@ function draftEnd(index) {
   return next < 0 ? drafts.length : next;
 }
 
-function canIndentDraft(index) {
+function previousDraftSibling(index) {
   const depth = drafts[index].depth;
   let previous = index - 1;
   while (previous >= 0 && drafts[previous].depth > depth) previous--;
-  return previous >= 0 && drafts[previous].depth === depth;
+  return drafts[previous]?.depth === depth ? previous : -1;
 }
 
-function changeDraftDepth(index, direction) {
-  if (direction === 1 ? !canIndentDraft(index) : !drafts[index].depth) return false;
-  const current = drafts[index];
+function draftParent(index) {
+  return drafts.findLastIndex(({ depth }, i) => i < index && depth < drafts[index].depth);
+}
+
+function draftDestination(index, targetIndex, placement) {
+  if (index < 0) return;
   const end = draftEnd(index);
-  const branch = drafts.slice(index, end);
-  if (direction === -1) {
-    // Put the outdented branch after its old parent and any remaining siblings.
-    const parent = drafts.findLastIndex(({ depth }, i) => i < index && depth < current.depth);
-    const afterParent = draftEnd(parent);
-    drafts.splice(index, branch.length);
-    drafts.splice(afterParent - branch.length, 0, ...branch);
-  }
-  for (const draft of branch) draft.depth += direction;
-  renderDrafts(current.id);
+  if (placement === 'root') return { end, position: drafts.length, depth: 0 };
+  if (targetIndex < 0 || (targetIndex >= index && targetIndex < end)) return;
+  const target = drafts[targetIndex];
+  const inside = placement === 'inside';
+  return {
+    end,
+    position: placement === 'before' ? targetIndex : draftEnd(targetIndex),
+    depth: target.depth + Number(inside),
+  };
+}
+
+function moveDraft(index, targetIndex, placement, focusField = 'input') {
+  const destination = draftDestination(index, targetIndex, placement);
+  if (!destination) return false;
+  const { end, position, depth } = destination;
+  const branch = drafts.splice(index, end - index);
+  const offset = depth - branch[0].depth;
+  for (const draft of branch) draft.depth += offset;
+  drafts.splice(position > index ? position - branch.length : position, 0, ...branch);
+  renderDrafts(branch[0].id, focusField);
   return true;
+}
+
+function changeDraftDepth(index, direction, focusField) {
+  return direction === 1
+    ? moveDraft(index, previousDraftSibling(index), 'inside', focusField)
+    : moveDraft(index, draftParent(index), 'after', focusField);
+}
+
+function moveDraftWithKeys(event, index) {
+  const focusField = '.move-grip';
+  const next = draftEnd(index);
+  const { key } = event;
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    changeDraftDepth(index, key === 'ArrowRight' ? 1 : -1, focusField);
+  } else if (key === 'ArrowUp') {
+    moveDraft(index, previousDraftSibling(index), 'before', focusField);
+  } else if (key === 'ArrowDown') {
+    if (drafts[next]?.depth === drafts[index].depth) moveDraft(index, next, 'after', focusField);
+  } else return;
+  event.preventDefault();
 }
 
 function addDraft(index) {
@@ -627,12 +657,14 @@ function pasteDrafts(event, index) {
   renderDrafts(pasted.at(-1).id);
 }
 
-function renderDrafts(focusId, focusNote = false) {
+function renderDrafts(focusId, focusField = 'input') {
+  if (drag?.draft) stopDrag();
   draftList.replaceChildren(...drafts.map((draft, index) => {
     const group = element('div', undefined, 'draft-row');
     group.style.setProperty('--depth', Math.min(draft.depth, 6));
     group.id = 'draft-' + draft.id;
     const line = element('div', undefined, 'draft-line');
+    line.dataset.moveId = draft.id;
     const title = element('input');
     title.type = 'text';
     title.maxLength = 180;
@@ -656,7 +688,7 @@ function renderDrafts(focusId, focusNote = false) {
     });
     const note = iconButton('note', t('content'), () => {
       draft.showNote = !draft.showNote;
-      renderDrafts(draft.id, draft.showNote);
+      renderDrafts(draft.id, draft.showNote ? 'textarea' : 'input');
     });
     note.setAttribute('aria-expanded', draft.showNote);
     note.setAttribute('aria-controls', 'draft-note-' + draft.id);
@@ -664,8 +696,10 @@ function renderDrafts(focusId, focusNote = false) {
     const outdent = iconButton('outdent', t('outdent'), () => changeDraftDepth(index, -1));
     outdent.disabled = !draft.depth;
     const indent = iconButton('indent', t('indent'), () => changeDraftDepth(index, 1));
-    indent.disabled = !canIndentDraft(index);
-    line.append(element('span', undefined, 'draft-bullet'), title, note, outdent, indent,
+    indent.disabled = previousDraftSibling(index) < 0;
+    const grip = moveGrip(line, t('moveDraft', index + 1), (event) => moveDraftWithKeys(event, index));
+    grip.disabled = drafts.length === 1;
+    line.append(grip, title, note, outdent, indent,
       iconButton('close', t('removeDraft'), () => removeDraft(index)));
     const content = element('textarea');
     content.id = 'draft-note-' + draft.id;
@@ -683,9 +717,9 @@ function renderDrafts(focusId, focusNote = false) {
   }));
   decorateIcons();
   if (focusId) {
-    const input = byId('draft-' + focusId).querySelector(focusNote ? 'textarea' : 'input');
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
+    const control = byId('draft-' + focusId).querySelector(focusField);
+    control.focus();
+    if (control.setSelectionRange) control.setSelectionRange(control.value.length, control.value.length);
   }
 }
 
@@ -791,11 +825,25 @@ function moveWithKeys(event, id) {
 
 let drag;
 
-function startDrag(event, id, row) {
+function moveGrip(row, label, onKey) {
+  const grip = iconButton('grip', label);
+  grip.classList.add('move-grip');
+  grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight');
+  grip.addEventListener('pointerdown', (event) => startDrag(event, row));
+  grip.addEventListener('keydown', onKey);
+  return grip;
+}
+
+function startDrag(event, row) {
   if (!canEdit() || drag || event.button !== 0 || !event.isPrimary) return;
   const grip = event.currentTarget;
+  const draft = row.classList.contains('draft-line');
   grip.setPointerCapture(event.pointerId);
-  drag = { id, pointerId: event.pointerId, row, grip, x: event.clientX, y: event.clientY };
+  drag = {
+    id: row.dataset.moveId, pointerId: event.pointerId, row, grip, draft,
+    root: byId(draft ? 'draft-move-root' : 'move-root'),
+    x: event.clientX, y: event.clientY,
+  };
 }
 
 function stopDrag() {
@@ -805,7 +853,7 @@ function stopDrag() {
   cancelAnimationFrame(move.frame);
   move.row.classList.remove('drag-source');
   delete document.body.dataset.dragging;
-  byId('move-root').hidden = true;
+  move.root.hidden = true;
   if (move.target) delete move.target.dataset.drop;
   if (move.grip.hasPointerCapture(move.pointerId)) move.grip.releasePointerCapture(move.pointerId);
   return move;
@@ -813,19 +861,25 @@ function stopDrag() {
 
 function updateDropTarget() {
   const hit = document.elementFromPoint(drag.x, drag.y);
-  const root = hit?.closest('#move-root');
-  const row = hit?.closest('#tree .row');
+  const root = drag.root.contains(hit) ? drag.root : null;
+  const row = hit?.closest(drag.draft ? '.draft-line' : '#tree .row');
   let target = root ?? row;
   let placement = 'root';
   let targetId = null;
   if (!root && row) {
-    targetId = row.id.slice('item-'.length);
+    targetId = row.dataset.moveId;
     const bounds = row.getBoundingClientRect();
     const ratio = (drag.y - bounds.top) / bounds.height;
     placement = ratio < .26 ? 'before' : ratio > .74 ? 'after' : 'inside';
-    const move = moveDestination(drag.id, targetId, placement);
-    if (!move || (placement !== 'inside' && move.source.ancestors.at(-1) === move.parents.at(-1)
-        && move.source.item.done !== move.target.item.done)) target = undefined;
+    if (drag.draft) {
+      const source = drafts.findIndex(({ id }) => id === drag.id);
+      const destination = drafts.findIndex(({ id }) => id === targetId);
+      if (!draftDestination(source, destination, placement)) target = undefined;
+    } else {
+      const move = moveDestination(drag.id, targetId, placement);
+      if (!move || (placement !== 'inside' && move.source.ancestors.at(-1) === move.parents.at(-1)
+          && move.source.item.done !== move.target.item.done)) target = undefined;
+    }
   }
   if (drag.target && drag.target !== target) delete drag.target.dataset.drop;
   if (target) target.dataset.drop = placement;
@@ -837,12 +891,17 @@ function scrollDrag(now) {
   const { x, y } = drag;
   if (now - drag.movedAt > 160) {
     const edge = (point, start, end) => point < start + 36 ? -10 : point > end - 36 ? 10 : 0;
-    const tree = byId('tree');
-    const bounds = tree.getBoundingClientRect();
-    if (isMap() && x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
-      tree.scrollBy(edge(x, bounds.left, bounds.right), edge(y, bounds.top, bounds.bottom));
+    if (drag.draft) {
+      const bounds = editor.getBoundingClientRect();
+      editor.scrollBy(0, edge(y, bounds.top, bounds.bottom));
+    } else {
+      const tree = byId('tree');
+      const bounds = tree.getBoundingClientRect();
+      if (isMap() && x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
+        tree.scrollBy(edge(x, bounds.left, bounds.right), edge(y, bounds.top, bounds.bottom));
+      }
+      window.scrollBy(0, edge(y, 0, window.innerHeight));
     }
-    window.scrollBy(0, edge(y, 0, window.innerHeight));
     updateDropTarget();
   }
   drag.frame = requestAnimationFrame(scrollDrag);
@@ -855,7 +914,7 @@ document.addEventListener('pointermove', (event) => {
     drag.active = true;
     drag.row.classList.add('drag-source');
     document.body.dataset.dragging = '';
-    byId('move-root').hidden = false;
+    drag.root.hidden = false;
     drag.frame = requestAnimationFrame(scrollDrag);
   }
   drag.x = event.clientX;
@@ -872,7 +931,14 @@ document.addEventListener('pointerup', (event) => {
     updateDropTarget();
   }
   const move = stopDrag();
-  if (move.target) void moveItem(move.id, move.targetId, move.placement);
+  if (!move.target) return;
+  if (move.draft) {
+    const source = drafts.findIndex(({ id }) => id === move.id);
+    const destination = drafts.findIndex(({ id }) => id === move.targetId);
+    moveDraft(source, destination, move.placement, '.move-grip');
+  } else {
+    void moveItem(move.id, move.targetId, move.placement);
+  }
 });
 
 for (const type of ['pointercancel', 'lostpointercapture']) {
@@ -1048,6 +1114,9 @@ for (const button of statusButtons) {
 
 byId('top-add').addEventListener('click', () => openEditor('root'));
 byId('draft-add').addEventListener('click', () => addDraft(-1));
+editor.addEventListener('close', () => {
+  if (drag?.draft) stopDrag();
+});
 draftList.addEventListener('input', () => {
   for (const input of draftList.querySelectorAll('input:invalid')) input.setCustomValidity('');
 });
@@ -1123,6 +1192,7 @@ function renderAccount() {
   byId('account-member').hidden = !signedIn;
   byId('account-email').textContent = account?.email ?? '';
   byId('google-login').disabled = !cloud || !authReady || accountBusy;
+  byId('google-switch').disabled = !cloud || !authReady || accountBusy || cloudWriting;
   byId('google-logout').disabled = accountBusy || cloudWriting;
   byId('import-panel').hidden = !signedIn || !importCandidate;
   byId('import-local').disabled = locked || accountBusy || cloudWriting || cloudLoading;
@@ -1226,7 +1296,8 @@ byId('open-account').addEventListener('click', () => {
   accountDialog.showModal();
 });
 
-byId('google-login').addEventListener('click', async () => {
+async function signInWithGoogle() {
+  if (!cloud || !authReady || accountBusy || cloudWriting) return;
   accountBusy = true;
   renderAccount();
   setMessage('account-message', 'googleRedirect');
@@ -1234,12 +1305,25 @@ byId('google-login').addEventListener('click', async () => {
     const next = new URL(location.href);
     next.search = '';
     next.hash = '';
-    await cloudResult(cloud.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: next.href } }));
+    await cloudResult(cloud.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: next.href, queryParams: { prompt: 'select_account' } },
+    }));
   } catch {
     accountBusy = false;
     setMessage('account-message', 'googleRedirectFailed');
     renderAccount();
   }
+}
+
+byId('google-login').addEventListener('click', signInWithGoogle);
+byId('google-switch').addEventListener('click', signInWithGoogle);
+
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted || byId('account-message').dataset.i18n !== 'googleRedirect') return;
+  accountBusy = false;
+  setMessage('account-message', '');
+  renderAccount();
 });
 
 byId('google-logout').addEventListener('click', async () => {
