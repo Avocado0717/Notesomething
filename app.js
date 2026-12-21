@@ -523,7 +523,6 @@ function openDetails(id) {
   detailsTarget = id;
   const content = entry.item.content ?? '';
   byId('details-title').textContent = entry.item.title;
-  byId('details-id').textContent = entry.item.id;
   const body = byId('details-content');
   body.textContent = content || t('noContent');
   body.classList.toggle('missing-content', !content);

@@ -68,7 +68,6 @@ const messages = {
   moveDraft: ['移动第 {0} 行。拖动或使用方向键。', 'Move row {0} by dragging or using the arrow keys.'],
   moveToRoot: ['拖到这里移到最外层', 'Drop here to move to the top level'],
   moveSaved: ['已移动「{0}」', 'Moved “{0}”'],
-  itemId: ['待办编号', 'Task ID'],
   confirmDelete: ['删除「{0}」？', 'Delete “{0}”?'],
   confirmDeleteBranch: ['删除「{0}」及其 {1}？', 'Delete “{0}” and its {1}?'],
   keywords: ['按标题搜索', 'Search by title'],

@@ -141,9 +141,6 @@ dialog textarea { resize: vertical; min-height: 100px; }
 #details-title { font-size: 21px; overflow-wrap: anywhere; }
 #details-content { white-space: pre-wrap; overflow-wrap: anywhere; padding: 13px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); line-height: 1.7; }
 #details-content.missing-content { color: var(--muted); }
-.details-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 12px 0 0; font-size: 12px; color: var(--muted); }
-.details-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.details-meta code { font-family: "IBM Plex Mono", ui-monospace, monospace; }
 .account-actions { flex-wrap: wrap; }
 #search-results { margin-top: 10px; max-height: 45vh; overflow: auto; }
 .search-result { display: block; text-align: left; width: 100%; padding: 9px; border-radius: 6px; overflow-wrap: anywhere; }
