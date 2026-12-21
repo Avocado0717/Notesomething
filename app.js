@@ -687,7 +687,16 @@ for (const button of statusButtons) {
 
 byId('top-add').addEventListener('click', () => openEditor('root'));
 byId('search-trigger').addEventListener('click', openSearch);
-byId('mobile-menu').addEventListener('click', () => setMenu(!byId('sidebar').classList.contains('open')));
+const mobileMenu = byId('mobile-menu');
+mobileMenu.addEventListener('click', () => setMenu(!byId('sidebar').classList.contains('open')));
+mobileMenu.closest('main').addEventListener('click', (event) => {
+  if (mobileMenu.getAttribute('aria-expanded') !== 'true' || !mobileMenu.getClientRects().length
+      || mobileMenu.contains(event.target)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  setMenu(false);
+  mobileMenu.focus({ preventScroll: true });
+}, { capture: true });
 searchInput.addEventListener('input', renderSearch);
 titleInput.addEventListener('input', () => titleInput.setCustomValidity(''));
 byId('edit-details').addEventListener('click', () => {
