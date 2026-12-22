@@ -94,7 +94,8 @@ function isSample(items) {
   return sampleSnapshots.has(JSON.stringify(items));
 }
 
-let selected = { type: 'all' };
+let selectedProjectId;
+let statusFilter = 'all';
 let editTarget;
 let detailsTarget;
 let deleteTarget;
@@ -277,8 +278,7 @@ function setMenu(open) {
   menu.setAttribute('aria-label', t(label));
 }
 
-function selectView(selection) {
-  selected = selection;
+function refreshView() {
   setMenu(false);
   render();
   byId('tree').scrollTo(0, 0);
@@ -286,7 +286,7 @@ function selectView(selection) {
 
 function projectButton(item, color) {
   const button = element('button', undefined, 'nav-link');
-  if (selected.type === 'project' && selected.id === item.id) {
+  if (selectedProjectId === item.id) {
     button.setAttribute('aria-current', 'page');
   }
   const icon = element('span', undefined, 'project-dot');
@@ -294,10 +294,15 @@ function projectButton(item, color) {
   icon.style.setProperty('--dot', color);
   button.append(icon, element('span', item.title, 'name'));
   button.addEventListener('click', () => {
-    selectView({ type: 'project', id: item.id });
-    byId('outline-title').focus({ preventScroll: true });
+    selectProject(item.id);
   });
   return button;
+}
+
+function selectProject(id) {
+  selectedProjectId = id;
+  refreshView();
+  byId('outline-title').focus({ preventScroll: true });
 }
 
 function activeProjects() {
@@ -305,24 +310,27 @@ function activeProjects() {
 }
 
 function scope() {
-  if (selected.type === 'active') return activeProjects();
-  const project = workspace.items.find(({ id }) => id === selected.id);
-  if (selected.type === 'project' && !project) selected = { type: 'all' };
-  return project ? [project] : workspace.items;
+  const project = workspace.items.find(({ id }) => id === selectedProjectId);
+  if (!project) selectedProjectId = undefined;
+  return { project, roots: project ? [project] : statusFilter === 'active' ? activeProjects() : workspace.items };
 }
 
 function unfinishedFirst({ item: first }, { item: second }) {
   return Number(Boolean(first.done)) - Number(Boolean(second.done));
 }
 
+function matchesStatus(item) {
+  return statusFilter === 'all' || Boolean(item.done) === (statusFilter === 'done');
+}
+
 function visibleNodes(items) {
   const nodes = [];
   for (const item of items) {
     const children = visibleNodes(item.children);
-    const matches = selected.type === 'active' ? !item.done : selected.type === 'done' ? item.done : true;
+    const matches = matchesStatus(item);
     if (matches || children.length) nodes.push({ item, children, matches });
   }
-  return selected.type === 'done' ? nodes : nodes.sort(unfinishedFirst);
+  return statusFilter === 'done' ? nodes : nodes.sort(unfinishedFirst);
 }
 
 function branchIds(nodes) {
@@ -464,15 +472,14 @@ function drawConnectors(diagram, canvas) {
 
 function render() {
   stopDrag();
-  const current = scope();
+  const { project, roots } = scope();
   const all = [...walk(workspace.items)];
-  const completed = all.filter(({ item }) => item.done).length;
-  const active = [...walk(activeProjects())].filter(({ item }) => !item.done).length;
-  const counts = { all: workspace.items.length, active, done: completed };
-  const title = selected.type === 'project' ? current[0].title : t(viewNames[selected.type]);
-  const entries = selected.type === 'project' ? [...walk(current)] : all;
+  const title = project ? project.title : t(viewNames[statusFilter]);
+  const entries = project ? [...walk(roots)] : all;
   const done = entries.filter(({ item }) => item.done).length;
-  const nodes = visibleNodes(current);
+  const active = project ? entries.length - done : [...walk(activeProjects())].filter(({ item }) => !item.done).length;
+  const counts = { all: project ? entries.length : workspace.items.length, active, done };
+  const nodes = visibleNodes(roots);
   const map = isMap();
   byId('workspace').dataset.layout = map ? 'map' : 'outline';
   byId('show-map').setAttribute('aria-pressed', map);
@@ -480,18 +487,21 @@ function render() {
 
   for (const button of statusButtons) {
     const type = button.dataset.status;
-    button.setAttribute('aria-pressed', type === selected.type);
+    button.setAttribute('aria-pressed', type === statusFilter);
     button.querySelector('.status-count').textContent = counts[type];
   }
   const projects = workspace.items.map((item, index) => ({ item, color: colors[index % colors.length] }));
   projects.sort(unfinishedFirst);
+  if (project) byId('all-projects').removeAttribute('aria-current');
+  else byId('all-projects').setAttribute('aria-current', 'page');
   byId('projects').replaceChildren(...projects.map(({ item, color }) => projectButton(item, color)));
   byId('breadcrumb').textContent = title;
   byId('outline-title').textContent = title;
-  byId('map-intro').hidden = !map || selected.type !== 'all';
-  const summaryCount = selected.type in counts && selected.type !== 'all' ? counts[selected.type] : entries.length;
+  const allWorkspace = !project && statusFilter === 'all';
+  byId('map-intro').hidden = !map || !allWorkspace;
+  const summaryCount = statusFilter === 'all' ? entries.length : counts[statusFilter];
   byId('outline-description').textContent =
-    (selected.type === 'all' ? t('ideaCount', counts.all) + ' · ' : '') + t('itemCount', summaryCount);
+    (allWorkspace ? t('ideaCount', counts.all) + ' · ' : '') + t('itemCount', summaryCount);
 
   const tree = byId('tree');
   connectorObserver?.disconnect();
@@ -514,7 +524,7 @@ function render() {
       const connectors = element('canvas', undefined, 'map-connectors');
       connectors.setAttribute('aria-hidden', 'true');
       diagram.append(connectors);
-      if (selected.type !== 'project') {
+      if (!project) {
         const hub = element('div', undefined, 'map-hub');
         const icon = element('span', undefined, 'map-hub-icon');
         icon.dataset.icon = 'sprout';
@@ -531,7 +541,7 @@ function render() {
     }
   } else {
     const empty = { all: 'emptyAll', active: 'emptyActive', done: 'emptyDone' };
-    tree.replaceChildren(element('p', t(empty[selected.type]), 'empty'));
+    tree.replaceChildren(element('p', t(empty[statusFilter]), 'empty'));
   }
   const branches = branchIds(nodes);
   byId('collapse').hidden = !branches.length;
@@ -550,7 +560,8 @@ function render() {
 }
 
 function revealItem(item, ancestors) {
-  selected = { type: 'project', id: (ancestors[0] ?? item).id };
+  selectedProjectId = (ancestors[0] ?? item).id;
+  if (!matchesStatus(item)) statusFilter = 'all';
   update(() => setBranches(ancestors.map(({ id }) => id), true));
   focusItem(item.id);
 }
@@ -972,10 +983,10 @@ async function moveItem(id, targetId, placement, keyboard = false) {
     const moved = find(id);
     if (!moved) return;
     const root = moved.ancestors[0] ?? moved.item;
-    if (selected.type === 'project' && selected.id !== root.id) {
-      selected = { type: 'project', id: root.id };
-    } else if (selected.type === 'active' && root.done) {
-      selected = { type: 'all' };
+    if (selectedProjectId) {
+      selectedProjectId = root.id;
+    } else if (statusFilter === 'active' && root.done) {
+      statusFilter = 'all';
     }
     setBranches(moved.ancestors.map(parent => parent.id), true);
   }, (owner) => cloudResult(cloud.rpc('move_idea', { owner, item_id: id, target_id: targetId, placement })));
@@ -1282,13 +1293,20 @@ function saveNewItems(parentId, rows) {
       for (const [siblings, items] of additions) siblings.unshift(...items);
     }
     if (!parentId) {
-      selected = { type: 'all' };
+      selectedProjectId = undefined;
+      statusFilter = 'all';
     } else {
       const entry = find(parentId);
-      if (entry && (selected.type === 'done' || (selected.type === 'active' && entry.ancestors.some(parent => parent.done)))) {
-        selected = { type: 'project', id: (entry.ancestors[0] ?? entry.item).id };
+      if (entry) {
+        const root = entry.ancestors[0] ?? entry.item;
+        if (statusFilter === 'done') {
+          selectedProjectId = root.id;
+          statusFilter = 'all';
+        } else if (!selectedProjectId && statusFilter === 'active' && root.done) {
+          selectedProjectId = root.id;
+        }
+        setBranches([...entry.ancestors.map(parent => parent.id), parentId], true);
       }
-      if (entry) setBranches([...entry.ancestors.map(parent => parent.id), parentId], true);
     }
     setBranches(rows.map(({ parent_id }) => parent_id).filter(Boolean), true);
   }, (owner) => cloudResult(cloud.rpc('create_ideas', { owner, items: rows })), 'editor-error');
@@ -1487,7 +1505,7 @@ byId('export-json').addEventListener('click', () => downloadWorkspace('json'));
 
 byId('collapse').addEventListener('click', () => {
   update(() => {
-    const ids = branchIds(visibleNodes(scope()));
+    const ids = branchIds(visibleNodes(scope().roots));
     setBranches(ids, !ids.some(isExpanded));
   });
   if (isMap()) byId('tree').scrollLeft = 0;
@@ -1500,8 +1518,12 @@ for (const layout of ['map', 'outline']) {
   });
 }
 
+byId('all-projects').addEventListener('click', () => selectProject());
 for (const button of statusButtons) {
-  button.addEventListener('click', () => selectView({ type: button.dataset.status }));
+  button.addEventListener('click', () => {
+    statusFilter = button.dataset.status;
+    refreshView();
+  });
 }
 
 byId('top-add').addEventListener('click', () => openEditor('root'));
@@ -1666,7 +1688,8 @@ function useAccount(user) {
   account = user;
   cloudLoading = false;
   cloudReady = false;
-  selected = { type: 'all' };
+  selectedProjectId = undefined;
+  statusFilter = 'all';
   undoTarget = undefined;
   for (const dialog of [editor, detailsDialog, searchDialog, deleteDialog, dataDialog]) dialog.close();
   setMessage('account-message', '');

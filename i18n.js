@@ -7,6 +7,7 @@ const messages = {
   pageDescription: ['用图谱整理待办，把想做的事拆成几步，做完就勾掉。', 'Jot down ideas, turn them into tasks, and check them off in a mind map.'],
   workspace: ['工作台', 'Workspace'],
   myIdeas: ['我的待办', 'My ideas'],
+  allTasks: ['全部待办', 'All tasks'],
   allIdeas: ['全部', 'All ideas'],
   allFilter: ['全部', 'All'],
   toDo: ['待完成', 'To do'],
