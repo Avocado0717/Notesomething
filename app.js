@@ -192,11 +192,12 @@ async function saveItems(change, write, errorId) {
     renderAccount();
     try {
       result = await write(owner);
-    } catch {
+    } catch (error) {
       if (account?.id === owner) {
+        const message = ['42703', 'PGRST204'].includes(error?.code) ? 'cloudSchemaOutdated' : 'cloudSaveFailed';
         setText('save-status', 'saveFailed');
-        if (errorId) setMessage(errorId, 'cloudSaveFailed');
-        else syncNotice('cloudSaveFailed');
+        if (errorId) setMessage(errorId, message);
+        else syncNotice(message);
       }
       return false;
     } finally {
@@ -1144,13 +1145,13 @@ function openSearch() {
 }
 
 async function patchCloudItem(owner, id, patch) {
-  const fields = 'id,title,content,done,updated_at,completed_at,next_at,deadline,repeat_days,repeat_last_on';
-  const row = await cloudResult(cloud.from('ideas').update(patch).eq('user_id', owner).eq('id', id).select(fields).maybeSingle());
+  // Return the columns available on this database, including before the scheduling migration.
+  const row = await cloudResult(cloud.from('ideas').update(patch).eq('user_id', owner).eq('id', id).select().maybeSingle());
   if (!row) throw new Error('Item was removed from the cloud');
   const { title, content, done, updated_at, completed_at, next_at, deadline, repeat_days, repeat_last_on } = row;
   return {
     title, content, done, updatedAt: updated_at, completedAt: completed_at, nextAt: next_at,
-    deadline, repeatDays: repeat_days ?? [], repeatLastOn: repeat_last_on,
+    deadline: deadline ?? null, repeatDays: repeat_days ?? [], repeatLastOn: repeat_last_on ?? null,
   };
 }
 
@@ -1286,11 +1287,12 @@ editorForm.addEventListener('submit', async (event) => {
   editorForm.inert = Boolean(account);
   const repeatDays = [...byId('repeat-days').querySelectorAll('input:checked')].map((input) => Number(input.value));
   const current = !batch ? find(id)?.item : undefined;
+  const deadline = deadlineInput.value || null;
   const repeatChanged = current && JSON.stringify(current.repeatDays ?? []) !== JSON.stringify(repeatDays);
   const saved = await (batch ? saveNewItems(id, rows) : saveItemPatch(id, {
     title: titleInput.value.trim(), content: contentInput.value.trim(),
-    deadline: deadlineInput.value || null, repeat_days: repeatDays,
-    ...(repeatChanged ? { repeat_last_on: null } : {}),
+    ...(deadline !== (current?.deadline ?? null) ? { deadline } : {}),
+    ...(repeatChanged ? { repeat_days: repeatDays, repeat_last_on: null } : {}),
   }, 'editor-error'));
   editorForm.inert = false;
   if (!saved) {

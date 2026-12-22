@@ -114,6 +114,7 @@ const messages = {
   saving: ['正在保存…', 'Saving…'],
   saveFailed: ['保存失败', 'Couldn’t save'],
   cloudSaveFailed: ['云端保存失败，请检查网络后重试。', 'Couldn’t save your changes. Check your connection and try again.'],
+  cloudSchemaOutdated: ['云端数据库尚未更新，暂时无法保存这项修改。', 'The cloud database needs an update before this change can be saved.'],
   cloudWorkspace: ['云端工作区', 'Cloud workspace'],
   cloudSynced: ['已同步到云端', 'All changes synced'],
   cloudConnecting: ['正在连接…', 'Connecting…'],
