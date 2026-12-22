@@ -576,16 +576,25 @@ function nextButton(item, onSaved) {
   return button;
 }
 
+const nextPreviewLimit = 4;
+let nextExpanded = false;
+
 function renderNext(entries) {
   const pending = entries.filter(({ item }) => isNext(item))
     .sort((a, b) => Number(Boolean(b.item.deadline)) - Number(Boolean(a.item.deadline))
       || Date.parse(a.item.nextAt ?? a.item.deadline) - Date.parse(b.item.nextAt ?? b.item.deadline));
   const list = byId('next-list');
+  const expand = byId('next-expand');
+  expand.hidden = pending.length <= nextPreviewLimit;
+  if (expand.hidden) nextExpanded = false;
+  expand.setAttribute('aria-expanded', nextExpanded);
+  setText('next-expand-label', nextExpanded ? 'showLessNext' : 'showAllNext');
   list.hidden = !pending.length;
   byId('next-hint').hidden = Boolean(pending.length);
   byId('next-count').hidden = !pending.length;
   byId('next-count').textContent = pending.length;
-  list.replaceChildren(...pending.map(({ item, ancestors }, index) => {
+  const visible = nextExpanded ? pending : pending.slice(0, nextPreviewLimit);
+  list.replaceChildren(...visible.map(({ item, ancestors }, index) => {
     const card = element('li', undefined, 'next-item');
     const check = element('input', undefined, 'check');
     check.type = 'checkbox';
@@ -593,7 +602,8 @@ function renderNext(entries) {
     check.addEventListener('change', async () => {
       check.disabled = true;
       if (await saveItemPatch(item.id, { done: true })) {
-        (list.querySelector('input') ?? byId('next-title')).focus({ preventScroll: true });
+        const next = list.children[Math.min(index, list.children.length - 1)]?.querySelector('input');
+        (next ?? byId('next-title')).focus({ preventScroll: true });
       } else {
         check.checked = false;
         check.disabled = false;
@@ -601,18 +611,30 @@ function renderNext(entries) {
     });
     const link = element('button', undefined, 'next-link');
     link.type = 'button';
-    link.append(element('span', item.title));
-    if (item.deadline) link.append(element('small', `${t('deadlineShort')}: ${item.deadline}`));
-    if (ancestors.length) link.append(element('small', ancestors.map((parent) => parent.title).join(' / ')));
+    link.title = item.title;
+    link.append(element('span', item.title, 'next-item-title'));
+    if (item.deadline || ancestors.length) {
+      const meta = element('small', undefined, 'next-meta');
+      if (item.deadline) meta.append(element('span', `${t('deadlineShort')}: ${item.deadline}`, 'next-date'));
+      if (ancestors.length) meta.append(element('span', ancestors.map((parent) => parent.title).join(' / '), 'next-path'));
+      link.append(meta);
+    }
     link.addEventListener('click', () => revealItem(item, ancestors));
     const remove = nextButton(item, () => {
-      const next = list.children[Math.min(index, list.children.length - 1)]?.querySelector('.next-toggle');
+      const row = list.children[Math.min(index, list.children.length - 1)];
+      const next = row?.querySelector('.next-toggle:not(:disabled)') ?? row?.querySelector('.next-link');
       (next ?? byId('next-title')).focus({ preventScroll: true });
     });
     card.append(check, link, remove);
     return card;
   }));
 }
+
+byId('next-expand').addEventListener('click', () => {
+  nextExpanded = !nextExpanded;
+  renderNext([...walk(workspace.items)]);
+  decorateIcons();
+});
 
 function renderDetailsNext(item) {
   const button = byId('next-details');

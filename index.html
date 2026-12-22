@@ -54,7 +54,14 @@
           </div>
           <div class="workspace-surface">
             <section class="next-section" aria-labelledby="next-title">
-              <div class="next-heading"><span class="next-icon" data-icon="next"></span><h3 id="next-title" tabindex="-1" data-i18n="nextUp">接下来做</h3><span class="status-count" id="next-count" hidden></span></div>
+              <div class="next-heading">
+                <span class="next-icon" data-icon="next"></span>
+                <h3 id="next-title" tabindex="-1" data-i18n="nextUp">接下来做</h3>
+                <span class="status-count" id="next-count" hidden></span>
+                <button id="next-expand" type="button" aria-controls="next-list" aria-expanded="false" hidden>
+                  <span id="next-expand-label" data-i18n="showAllNext">查看全部</span><span class="next-chevron" aria-hidden="true"></span>
+                </button>
+              </div>
               <p id="next-hint" data-i18n="nextHint">点待办旁的书签，把想先做的事放到这里。</p>
               <ul id="next-list" class="next-list" hidden></ul>
             </section>

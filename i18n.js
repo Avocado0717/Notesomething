@@ -13,6 +13,8 @@ const messages = {
   completed: ['已完成', 'Done'],
   nextUp: ['接下来做', 'Up next'],
   nextHint: ['点待办旁的书签，把想先做的事放到这里。', 'Tap the bookmark beside a task to bring it up here.'],
+  showAllNext: ['查看全部', 'Show all'],
+  showLessNext: ['收起', 'Show less'],
   addNext: ['加入「接下来做」', 'Add to Up next'],
   removeNext: ['移出「接下来做」', 'Remove from Up next'],
   markNext: ['将「{0}」标记为接下来做', 'Mark “{0}” as up next'],
