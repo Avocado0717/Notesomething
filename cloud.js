@@ -26,8 +26,11 @@ async function loadCloudWorkspace(client, owner) {
 }
 
 function buildCloudItems(rows) {
-  const items = new Map(rows.map(({ id, title, content, done, created_at, updated_at, completed_at, next_at }) => [
-    id, { id, title, content, done, createdAt: created_at, updatedAt: updated_at, completedAt: completed_at, nextAt: next_at, children: [] },
+  const items = new Map(rows.map(({ id, title, content, done, created_at, updated_at, completed_at, next_at, deadline, repeat_days, repeat_last_on }) => [
+    id, {
+      id, title, content, done, createdAt: created_at, updatedAt: updated_at, completedAt: completed_at,
+      nextAt: next_at, deadline: deadline ?? null, repeatDays: repeat_days ?? [], repeatLastOn: repeat_last_on ?? null, children: [],
+    },
   ]));
   const roots = [];
   for (const { id, parent_id } of rows) {

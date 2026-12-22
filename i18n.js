@@ -71,6 +71,17 @@ const messages = {
   titleRequired: ['请输入标题。', 'Enter a title.'],
   content: ['内容', 'Details'],
   contentPlaceholder: ['记下细节或下一步（选填）', 'Add a note (optional)'],
+  deadline: ['DDL（选填）', 'Deadline (optional)'],
+  deadlineShort: ['DDL', 'Deadline'],
+  deadlineNext: ['DDL 待完成', 'Deadline task'],
+  scheduleSettings: ['设置日期或循环', 'Set deadline or recurrence'],
+  hideScheduleSettings: ['收起日期和循环设置', 'Hide date and recurrence settings'],
+  repeatWeekly: ['每周循环（选填）', 'Repeat weekly (optional)'],
+  weekdayNames: [
+    ['日', '一', '二', '三', '四', '五', '六'],
+    ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  ],
+  repeatDayLabel: ['每周{0}自动重置为未完成并加入接下来做', 'Reset to incomplete and add to Up next every {0}'],
   noContent: ['还没写详情。', 'No notes yet.'],
   childContext: ['添加到「{0}」', 'Add to “{0}”'],
   draftHint: ['每行一条，可粘贴多行。拖动左侧手柄调整顺序或层级。', 'One task per row. Paste a list or drag the handles to move rows and create subtasks.'],
@@ -170,6 +181,7 @@ function applyLanguage() {
   for (const node of document.querySelectorAll('[data-i18n-label]')) node.setAttribute('aria-label', t(node.dataset.i18nLabel));
   for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
   document.getElementById('top-add').title = t('newIdea');
+  document.dispatchEvent(new Event('languagechange'));
 
   const button = document.getElementById('language-toggle');
   const english = language === 'en';

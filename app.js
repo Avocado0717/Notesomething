@@ -7,6 +7,7 @@ const editorForm = byId('editor-form');
 const draftList = byId('draft-list');
 const titleInput = byId('item-title');
 const contentInput = byId('item-content');
+const deadlineInput = byId('item-deadline');
 const detailsDialog = byId('details-dialog');
 const searchDialog = byId('search-dialog');
 const searchInput = byId('search-input');
@@ -25,6 +26,21 @@ const icons = {
 
 function idea(id, title, children = [], done = false, content = '') {
   return { id, title, children, done, content };
+}
+
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function isDeadlineNext(item) {
+  return Boolean(item.deadline && !item.done);
+}
+
+function isNext(item) {
+  return Boolean((item.nextAt || isDeadlineNext(item)) && !item.done);
 }
 
 function sampleIdeas(locale, labels = {}) {
@@ -375,10 +391,12 @@ function renderNode({ item, children, matches }, depth, color) {
     }
     if (check.isConnected || saved) (byId(check.id) ?? byId('outline-title')).focus({ preventScroll: true });
   });
-  const label = element('button', item.title, 'item-label');
+  const label = element('button', undefined, 'item-label');
   label.type = 'button';
   label.title = item.title;
   label.setAttribute('aria-haspopup', 'dialog');
+  label.append(element('span', item.title));
+  if (item.deadline) label.append(element('small', `${t('deadlineShort')}: ${item.deadline}`));
   label.addEventListener('click', () => openDetails(item.id));
   const actions = element('div', undefined, 'row-actions');
   if (!item.done) {
@@ -551,14 +569,16 @@ function nextButton(item, onSaved) {
     if (await toggleNext(item.id, button)) onSaved();
   });
   button.classList.add('next-toggle');
-  button.title = t(item.nextAt ? 'removeNext' : 'addNext');
-  button.setAttribute('aria-pressed', Boolean(item.nextAt));
+  button.title = t(isDeadlineNext(item) ? 'deadlineNext' : item.nextAt ? 'removeNext' : 'addNext');
+  button.setAttribute('aria-pressed', Boolean(item.nextAt || isDeadlineNext(item)));
+  button.disabled = isDeadlineNext(item);
   return button;
 }
 
 function renderNext(entries) {
-  const pending = entries.filter(({ item }) => item.nextAt && !item.done)
-    .sort((a, b) => Date.parse(a.item.nextAt) - Date.parse(b.item.nextAt));
+  const pending = entries.filter(({ item }) => isNext(item))
+    .sort((a, b) => Number(Boolean(b.item.deadline)) - Number(Boolean(a.item.deadline))
+      || Date.parse(a.item.nextAt ?? a.item.deadline) - Date.parse(b.item.nextAt ?? b.item.deadline));
   const list = byId('next-list');
   list.hidden = !pending.length;
   byId('next-hint').hidden = Boolean(pending.length);
@@ -581,6 +601,7 @@ function renderNext(entries) {
     const link = element('button', undefined, 'next-link');
     link.type = 'button';
     link.append(element('span', item.title));
+    if (item.deadline) link.append(element('small', `${t('deadlineShort')}: ${item.deadline}`));
     if (ancestors.length) link.append(element('small', ancestors.map((parent) => parent.title).join(' / ')));
     link.addEventListener('click', () => revealItem(item, ancestors));
     const remove = nextButton(item, () => {
@@ -595,8 +616,9 @@ function renderNext(entries) {
 function renderDetailsNext(item) {
   const button = byId('next-details');
   button.hidden = item.done;
-  button.setAttribute('aria-pressed', Boolean(item.nextAt));
-  setText('next-details-label', item.nextAt ? 'removeNext' : 'addNext');
+  button.setAttribute('aria-pressed', Boolean(item.nextAt || isDeadlineNext(item)));
+  button.disabled = isDeadlineNext(item);
+  setText('next-details-label', isDeadlineNext(item) ? 'deadlineNext' : item.nextAt ? 'removeNext' : 'addNext');
 }
 
 function openDetails(id) {
@@ -629,6 +651,8 @@ function openEditor(mode, id) {
   byId('editor-context').hidden = mode !== 'child';
   titleInput.value = mode === 'rename' ? entry.item.title : '';
   contentInput.value = mode === 'rename' ? entry.item.content ?? '' : '';
+  deadlineInput.value = mode === 'rename' ? entry.item.deadline ?? '' : '';
+  renderRepeatDays(mode === 'rename' ? entry.item.repeatDays ?? [] : []);
   titleInput.setCustomValidity('');
   drafts = batch ? [newDraft()] : [];
   renderDrafts();
@@ -638,11 +662,31 @@ function openEditor(mode, id) {
   else titleInput.select();
 }
 
+function renderRepeatDays(selectedDays) {
+  const names = messages.weekdayNames[language === 'en' ? 1 : 0];
+  const list = byId('repeat-days');
+  list.replaceChildren(...names.map((name, day) => {
+    const label = element('label', undefined, 'weekday-option');
+    const checkbox = element('input');
+    checkbox.type = 'checkbox';
+    checkbox.value = day;
+    checkbox.checked = selectedDays.includes(day);
+    checkbox.setAttribute('aria-label', t('repeatDayLabel', name));
+    label.append(checkbox, element('span', name));
+    return label;
+  }));
+}
+
+document.addEventListener('languagechange', () => {
+  const entry = editTarget?.mode === 'rename' ? find(editTarget.id) : undefined;
+  renderRepeatDays(entry?.item.repeatDays ?? []);
+});
+
 let drafts = [];
 
 function newDraft(depth = 0, title = '') {
   const id = crypto.randomUUID?.() ?? Date.now() + '-' + Math.random().toString(36).slice(2);
-  return { id, depth, title, content: '', showNote: false };
+  return { id, depth, title, content: '', showNote: false, showSchedule: false, deadline: '', repeatDays: [] };
 }
 
 function draftEnd(index) {
@@ -776,13 +820,25 @@ function renderDrafts(focusId, focusField = 'input') {
     note.setAttribute('aria-expanded', draft.showNote);
     note.setAttribute('aria-controls', 'draft-note-' + draft.id);
     note.classList.toggle('has-note', Boolean(draft.content));
+    const scheduleLabel = t(draft.showSchedule ? 'hideScheduleSettings' : 'scheduleSettings');
+    const schedule = element('button', undefined, 'icon-button draft-schedule-toggle');
+    schedule.type = 'button';
+    schedule.setAttribute('aria-label', scheduleLabel);
+    schedule.title = scheduleLabel;
+    schedule.addEventListener('click', () => {
+      draft.showSchedule = !draft.showSchedule;
+      renderDrafts(draft.id, '.draft-schedule-toggle');
+    });
+    schedule.classList.toggle('has-note', Boolean(draft.deadline || draft.repeatDays.length));
+    schedule.setAttribute('aria-expanded', draft.showSchedule);
+    schedule.setAttribute('aria-controls', 'draft-schedule-' + draft.id);
     const outdent = iconButton('outdent', t('outdent'), () => changeDraftDepth(index, -1));
     outdent.disabled = !draft.depth;
     const indent = iconButton('indent', t('indent'), () => changeDraftDepth(index, 1));
     indent.disabled = previousDraftSibling(index) < 0;
     const grip = moveGrip(line, t('moveDraft', index + 1), (event) => moveDraftWithKeys(event, index));
     grip.disabled = drafts.length === 1;
-    line.append(grip, title, note, outdent, indent,
+    line.append(grip, title, note, schedule, outdent, indent,
       iconButton('close', t('removeDraft'), () => removeDraft(index)));
     const content = element('textarea');
     content.id = 'draft-note-' + draft.id;
@@ -795,7 +851,38 @@ function renderDrafts(focusId, focusField = 'input') {
       draft.content = content.value;
       note.classList.toggle('has-note', Boolean(draft.content));
     });
-    group.append(line, content);
+    const settings = element('div', undefined, 'draft-schedule');
+    settings.id = 'draft-schedule-' + draft.id;
+    settings.hidden = !draft.showSchedule;
+    const deadlineLabel = element('label', t('deadline'));
+    const deadline = element('input');
+    deadline.type = 'date';
+    deadline.value = draft.deadline;
+    deadline.setAttribute('aria-label', t('deadline'));
+    deadline.addEventListener('input', () => {
+      draft.deadline = deadline.value;
+      schedule.classList.toggle('has-note', Boolean(draft.deadline || draft.repeatDays.length));
+    });
+    deadlineLabel.append(deadline);
+    const repeatLabel = element('span', t('repeatWeekly'), 'draft-repeat-label');
+    const weekdays = element('div', undefined, 'weekday-options');
+    const dayNames = messages.weekdayNames[language === 'en' ? 1 : 0];
+    for (const [day, name] of dayNames.entries()) {
+      const option = element('label', undefined, 'weekday-option');
+      const checkbox = element('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = day;
+      checkbox.checked = draft.repeatDays.includes(day);
+      checkbox.setAttribute('aria-label', t('repeatDayLabel', name));
+      checkbox.addEventListener('change', () => {
+        draft.repeatDays = [...weekdays.querySelectorAll('input:checked')].map((input) => Number(input.value));
+        schedule.classList.toggle('has-note', Boolean(draft.deadline || draft.repeatDays.length));
+      });
+      option.append(checkbox, element('span', name));
+      weekdays.append(option);
+    }
+    settings.append(deadlineLabel, repeatLabel, weekdays);
+    group.append(line, content, settings);
     return group;
   }));
   decorateIcons();
@@ -1057,16 +1144,24 @@ function openSearch() {
 }
 
 async function patchCloudItem(owner, id, patch) {
-  const fields = 'id,title,content,done,updated_at,completed_at,next_at';
+  const fields = 'id,title,content,done,updated_at,completed_at,next_at,deadline,repeat_days,repeat_last_on';
   const row = await cloudResult(cloud.from('ideas').update(patch).eq('user_id', owner).eq('id', id).select(fields).maybeSingle());
   if (!row) throw new Error('Item was removed from the cloud');
-  const { title, content, done, updated_at, completed_at, next_at } = row;
-  return { title, content, done, updatedAt: updated_at, completedAt: completed_at, nextAt: next_at };
+  const { title, content, done, updated_at, completed_at, next_at, deadline, repeat_days, repeat_last_on } = row;
+  return {
+    title, content, done, updatedAt: updated_at, completedAt: completed_at, nextAt: next_at,
+    deadline, repeatDays: repeat_days ?? [], repeatLastOn: repeat_last_on,
+  };
 }
 
 function saveItemPatch(id, patch, errorId) {
   if (patch.done === true) patch = { ...patch, next_at: null };
-  const { next_at, ...fields } = patch;
+  const { next_at, deadline, repeat_days, repeat_last_on, ...fields } = patch;
+  const cloudPatch = { ...fields };
+  if (next_at !== undefined) cloudPatch.next_at = next_at;
+  if (deadline !== undefined) cloudPatch.deadline = deadline;
+  if (repeat_days !== undefined) cloudPatch.repeat_days = repeat_days;
+  if (repeat_last_on !== undefined) cloudPatch.repeat_last_on = repeat_last_on;
   return saveItems((saved) => {
     const entry = find(id);
     if (!entry) return false;
@@ -1080,8 +1175,35 @@ function saveItemPatch(id, patch, errorId) {
       }
       Object.assign(item, fields);
       if (next_at !== undefined) item.nextAt = next_at;
+      if (deadline !== undefined) item.deadline = deadline;
+      if (repeat_days !== undefined) item.repeatDays = repeat_days;
+      if (repeat_last_on !== undefined) item.repeatLastOn = repeat_last_on;
     }
-  }, (owner) => patchCloudItem(owner, id, patch), errorId);
+  }, (owner) => patchCloudItem(owner, id, cloudPatch), errorId);
+}
+
+let recurringRefreshRunning = false;
+
+async function refreshRecurringItems() {
+  if (recurringRefreshRunning || !canEdit() || document.querySelector('dialog[open]')) return;
+  const today = localDateString();
+  const weekday = new Date().getDay();
+  const due = [...walk(workspace.items)]
+    .filter(({ item }) => (item.repeatDays ?? []).includes(weekday) && item.repeatLastOn !== today);
+  if (!due.length) return;
+  recurringRefreshRunning = true;
+  try {
+    for (const { item } of due) {
+      if (!find(item.id)) continue;
+      await saveItemPatch(item.id, {
+        done: false,
+        next_at: new Date().toISOString(),
+        repeat_last_on: today,
+      });
+    }
+  } finally {
+    recurringRefreshRunning = false;
+  }
 }
 
 function draftRows(parentId) {
@@ -1101,7 +1223,10 @@ function draftRows(parentId) {
       return;
     }
     parents.push(title ? draft.id : null);
-    if (title) rows.push({ id: draft.id, parent_id: parent ?? parentId ?? null, title, content });
+    if (title) rows.push({
+      id: draft.id, parent_id: parent ?? parentId ?? null, title, content,
+      deadline: draft.deadline || null, repeat_days: draft.repeatDays,
+    });
   }
   if (rows.length) return rows;
   const input = draftList.querySelector('input');
@@ -1118,13 +1243,20 @@ function saveNewItems(parentId, rows) {
       if (parentId && !parent) return false;
       const newItems = new Map();
       const now = new Date().toISOString();
-      for (const { id, parent_id, title, content } of rows) {
+      const additions = new Map();
+      for (const { id, parent_id, title, content, deadline, repeat_days } of rows) {
         const item = idea(id, title, [], false, content);
+        const parent = newItems.get(parent_id) ?? (parentId ? find(parentId)?.item : undefined);
+        const siblings = siblingsOf(parent);
+        if (!additions.has(siblings)) additions.set(siblings, []);
+        additions.get(siblings).push(item);
+        item.deadline = deadline;
+        item.repeatDays = repeat_days;
         item.createdAt = now;
         item.updatedAt = now;
-        siblingsOf(newItems.get(parent_id) ?? parent?.item).push(item);
         newItems.set(id, item);
       }
+      for (const [siblings, items] of additions) siblings.unshift(...items);
     }
     if (!parentId) {
       selected = { type: 'all' };
@@ -1152,8 +1284,13 @@ editorForm.addEventListener('submit', async (event) => {
     return;
   }
   editorForm.inert = Boolean(account);
+  const repeatDays = [...byId('repeat-days').querySelectorAll('input:checked')].map((input) => Number(input.value));
+  const current = !batch ? find(id)?.item : undefined;
+  const repeatChanged = current && JSON.stringify(current.repeatDays ?? []) !== JSON.stringify(repeatDays);
   const saved = await (batch ? saveNewItems(id, rows) : saveItemPatch(id, {
     title: titleInput.value.trim(), content: contentInput.value.trim(),
+    deadline: deadlineInput.value || null, repeat_days: repeatDays,
+    ...(repeatChanged ? { repeat_last_on: null } : {}),
   }, 'editor-error'));
   editorForm.inert = false;
   if (!saved) {
@@ -1274,7 +1411,8 @@ function exportMarkdown() {
   const lines = ['# NoteSomething', ''];
   for (const { item, ancestors } of walk(workspace.items)) {
     const indent = '    '.repeat(ancestors.length);
-    lines.push(`${indent}- [${item.done ? 'x' : ' '}] ${markdownText(item.title.replace(/\s+/g, ' '))}`);
+    const deadline = item.deadline ? ` (${t('deadlineShort')}: ${item.deadline})` : '';
+    lines.push(`${indent}- [${item.done ? 'x' : ' '}] ${markdownText(item.title.replace(/\s+/g, ' '))}${deadline}`);
     if (item.content) {
       lines.push('', ...item.content.split(/\r\n?|\n/).map((line) => `${indent}    > ${markdownText(line)}`), '');
     }
@@ -1282,10 +1420,11 @@ function exportMarkdown() {
   return lines.join('\n').trimEnd() + '\n';
 }
 
-function backupItem({ id, title, content, done, createdAt, updatedAt, completedAt, nextAt, children }) {
+function backupItem({ id, title, content, done, createdAt, updatedAt, completedAt, nextAt, deadline, repeatDays, repeatLastOn, children }) {
   return {
     id, title, content: content ?? '', done, createdAt: createdAt ?? null, updatedAt: updatedAt ?? null,
-    completedAt: completedAt ?? null, nextAt: nextAt ?? null, children: children.map(backupItem),
+    completedAt: completedAt ?? null, nextAt: nextAt ?? null, deadline: deadline ?? null,
+    repeatDays: repeatDays ?? [], repeatLastOn: repeatLastOn ?? null, children: children.map(backupItem),
   };
 }
 
@@ -1475,6 +1614,7 @@ async function refreshCloud() {
     syncNotice('');
     render();
     if (searchDialog.open) renderSearch();
+    void refreshRecurringItems();
     return true;
   } catch {
     if (initial && version === workspaceVersion) {
@@ -1527,6 +1667,7 @@ function useAccount(user) {
   }
   renderAccount();
   render();
+  if (!account) void refreshRecurringItems();
 }
 
 let authMessage = '';
@@ -1605,6 +1746,7 @@ byId('import-local').addEventListener('click', async () => {
       rows.push({
         id, parent_id: ids.get(ancestors.at(-1)?.id) ?? null, title: item.title,
         content: item.content ?? '', done: item.done, next_at: item.nextAt ?? null,
+        deadline: item.deadline ?? null, repeat_days: item.repeatDays ?? [], repeat_last_on: item.repeatLastOn ?? null,
       });
     }
     await cloudResult(cloud.rpc('import_ideas', { owner, import_id: id, items: rows }));
@@ -1631,6 +1773,11 @@ byId('import-local').addEventListener('click', async () => {
 byId('retry-sync').addEventListener('click', refreshCloud);
 window.addEventListener('focus', () => {
   if (cloudReady && !drag && !document.querySelector('dialog[open]')) void refreshCloud();
+  void refreshRecurringItems();
+});
+window.setInterval(() => void refreshRecurringItems(), 60_000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void refreshRecurringItems();
 });
 
 async function startAuth() {
@@ -1638,6 +1785,7 @@ async function startAuth() {
     authReady = true;
     authMessage = 'googleNotConfigured';
     renderAccount();
+    void refreshRecurringItems();
     return;
   }
   const query = new URLSearchParams(location.search);
@@ -1664,6 +1812,7 @@ async function startAuth() {
     authReady = true;
     authMessage = 'authUnavailable';
     renderAccount();
+    void refreshRecurringItems();
   }
 }
 

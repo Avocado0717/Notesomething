@@ -99,6 +99,12 @@
         <input id="item-title" name="title" data-i18n-placeholder="titlePlaceholder" placeholder="写下想做的事" maxlength="180">
         <label for="item-content" data-i18n="content">内容</label>
         <textarea id="item-content" name="content" rows="5" data-i18n-placeholder="contentPlaceholder" placeholder="记下细节或下一步（选填）"></textarea>
+        <label for="item-deadline" data-i18n="deadline">DDL</label>
+        <input id="item-deadline" name="deadline" type="date">
+        <fieldset class="repeat-fields">
+          <legend data-i18n="repeatWeekly">每周循环</legend>
+          <div class="weekday-options" id="repeat-days"></div>
+        </fieldset>
       </div>
       <div id="batch-editor" hidden>
         <p id="draft-hint" class="draft-hint" data-i18n="draftHint">每行一条，可粘贴多行。拖动左侧手柄调整顺序或层级。</p>

@@ -126,7 +126,8 @@ button:disabled { opacity: .58; cursor: default; }
 .check { appearance: none; cursor: pointer; margin: 0; width: 17px; height: 17px; display: grid; place-items: center; border: 1.5px solid #a3af9c; border-radius: 5px; flex: none; background: var(--paper); }
 .check:checked { border-color: #4c7757; background: #4c7757; }
 .check:checked::after { content: ""; width: 7px; height: 4px; border: solid white; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
-.item-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 6px 0; cursor: pointer; font-size: 13px; }
+.item-label { display: grid; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 6px 0; cursor: pointer; font-size: 13px; }
+.item-label small { color: var(--muted); font-size: 11px; font-weight: 400; }
 .item-label:hover { color: var(--green); }
 .root .item-label { font-weight: 720; font-size: 14px; }
 .check:checked + .item-label { text-decoration: line-through; color: #52645a; }
@@ -152,7 +153,7 @@ progress::-moz-progress-bar { background: #668e55; border-radius: 5px; }
 .progress-card p, .shortcuts-card > div:not(.card-heading) { color: var(--muted); font-size: 12px; margin-top: 10px; }
 .shortcuts-card > div:not(.card-heading) { display: flex; align-items: center; justify-content: space-between; }
 .empty { text-align: center; padding: 25px 12px; border: 1px solid var(--line); background: var(--paper); border-radius: 10px; margin-bottom: 10px; color: var(--muted); }
-dialog { max-width: min(calc(100% - 28px), 480px); width: 100%; border: 1px solid var(--line); border-radius: 19px; background: var(--paper); color: var(--ink); padding: clamp(17px, 5vw, 24px); box-shadow: 0 18px 64px #15251c31; }
+dialog { max-width: min(calc(100% - 28px), 480px); max-height: calc(100dvh - 28px); width: 100%; overflow: auto; border: 1px solid var(--line); border-radius: 19px; background: var(--paper); color: var(--ink); padding: clamp(17px, 5vw, 24px); box-shadow: 0 18px 64px #15251c31; }
 dialog::backdrop { background: #15251c79; backdrop-filter: blur(3px); }
 .dialog-heading, .dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dialog-heading { margin-bottom: 14px; }
@@ -171,6 +172,12 @@ dialog input, dialog textarea { display: block; width: 100%; margin-top: 5px; pa
 dialog textarea { resize: vertical; min-height: 100px; }
 #editor label { display: block; font-weight: 650; }
 #editor label[for="item-content"] { margin-top: 14px; }
+#editor label[for="item-deadline"] { margin-top: 14px; }
+.repeat-fields { margin: 14px 0 0; padding: 0; border: 0; }
+.repeat-fields legend { font-weight: 650; }
+.weekday-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.weekday-option { display: flex !important; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--canvas); font-size: 12px; }
+.weekday-option input { width: 15px; height: 15px; margin: 0; accent-color: var(--green); }
 #details-dialog .dialog-heading { align-items: flex-start; }
 #details-dialog .dialog-heading button { flex: none; }
 #details-title { font-size: 21px; overflow-wrap: anywhere; }
@@ -253,6 +260,14 @@ dialog .draft-line input:focus { outline: none; }
 .draft-line .icon-button { width: 27px; height: 32px; }
 .draft-line .icon-button:disabled { opacity: .32; cursor: default; background: transparent; }
 .draft-line .has-note { color: var(--green); background: var(--accent); }
+.draft-line .draft-schedule-toggle { position: relative; display: grid; place-items: center; align-self: center; width: 27px; height: 32px; padding: 0; }
+.draft-schedule-toggle::before { content: "…"; position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); font: 600 17px/1 system-ui, sans-serif; }
+.draft-schedule { margin: 4px 0 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.draft-schedule:not([hidden]) { display: block; }
+.draft-schedule > label { font-size: 12px; }
+.draft-schedule > label input { margin-top: 4px; }
+.draft-repeat-label { display: block; margin-top: 10px; font-size: 12px; font-weight: 650; }
+.draft-schedule .weekday-options { margin-top: 5px; }
 dialog .draft-row textarea { margin: 4px 0; min-height: 56px; background: var(--paper); }
 .draft-footer { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .draft-add { color: var(--green); }
@@ -485,6 +500,7 @@ body[data-dragging], body[data-dragging] * { cursor: grabbing !important; user-s
 @media (max-width: 640px) {
   .draft-line { padding-inline: 5px 0; gap: 0; }
   .draft-line .icon-button { width: 23px; }
+  .draft-line .draft-schedule-toggle { width: 27px; }
   .draft-shortcuts { display: none; }
   .move-grip { width: 21px; min-height: 34px; }
   .section-heading { align-items: baseline; flex-wrap: wrap; }
