@@ -251,16 +251,16 @@ function element(tag, text, className) {
   return node;
 }
 
-const createdAtFormats = Object.fromEntries(['zh-CN', 'en'].map((locale) => [
-  locale, new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }),
+const creationDateFormats = Object.fromEntries(['zh-CN', 'en'].map((locale) => [
+  locale, new Intl.DateTimeFormat(locale),
 ]));
 
-function creationTime(item) {
+function appendCreationDate(container, item) {
   const date = new Date(item.createdAt ?? NaN);
-  if (Number.isNaN(date.getTime())) return element('span', t('creationTimeUnknown'), 'creation-time');
-  const label = element('time', t('createdAt', createdAtFormats[language].format(date)), 'creation-time');
-  label.dateTime = date.toISOString();
-  return label;
+  if (Number.isNaN(date.getTime())) return;
+  const label = element('time', creationDateFormats[language].format(date), 'creation-time');
+  label.dateTime = localDateString(date);
+  container.append(label);
 }
 
 function decorateIcons() {
@@ -418,7 +418,7 @@ function renderNode({ item, children, matches }, depth, color) {
   label.setAttribute('aria-haspopup', 'dialog');
   label.append(element('span', item.title, 'item-title'));
   if (item.deadline) label.append(element('small', `${t('deadlineShort')}: ${item.deadline}`));
-  label.append(creationTime(item));
+  appendCreationDate(label, item);
   label.addEventListener('click', () => openDetails(item.id));
   const actions = element('div', undefined, 'row-actions');
   if (!item.done) {
@@ -643,7 +643,7 @@ function renderNext(entries) {
       if (ancestors.length) meta.append(element('span', ancestors.map((parent) => parent.title).join(' / '), 'next-path'));
       link.append(meta);
     }
-    link.append(creationTime(item));
+    appendCreationDate(link, item);
     link.addEventListener('click', () => revealItem(item, ancestors));
     const remove = nextButton(item, () => {
       const row = list.children[Math.min(index, list.children.length - 1)];

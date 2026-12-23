@@ -76,8 +76,6 @@ const messages = {
   contentPlaceholder: ['记下细节或下一步（选填）', 'Add a note (optional)'],
   deadline: ['DDL（选填）', 'Deadline (optional)'],
   deadlineShort: ['DDL', 'Deadline'],
-  createdAt: ['创建于 {0}', 'Created {0}'],
-  creationTimeUnknown: ['创建时间未知', 'Creation time unknown'],
   deadlineNext: ['DDL 待完成', 'Deadline task'],
   scheduleSettings: ['设置日期或循环', 'Set deadline or recurrence'],
   hideScheduleSettings: ['收起日期和循环设置', 'Hide date and recurrence settings'],
