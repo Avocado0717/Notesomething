@@ -1202,6 +1202,15 @@ async function patchCloudItem(owner, id, patch) {
   };
 }
 
+function setItemDone(item, done, now) {
+  if (item.done !== done) {
+    item.done = done;
+    item.updatedAt = now;
+    item.completedAt = done ? now : null;
+  }
+  if (done) item.nextAt = null;
+}
+
 function saveItemDone(id, done) {
   return saveItems((rows) => {
     if (rows) {
@@ -1211,20 +1220,12 @@ function saveItemDone(id, done) {
     const entry = find(id);
     if (!entry) return false;
     const now = new Date().toISOString();
-    const setDone = (item, state) => {
-      if (item.done !== state) {
-        item.done = state;
-        item.updatedAt = now;
-        item.completedAt = state ? now : null;
-      }
-      if (state) item.nextAt = null;
-    };
-    setDone(entry.item, done);
+    setItemDone(entry.item, done, now);
     if (!done) return;
     for (let index = entry.ancestors.length - 1; index >= 0; index--) {
       const parent = entry.ancestors[index];
       if (!parent.children.every((child) => child.done)) break;
-      setDone(parent, true);
+      setItemDone(parent, true, now);
     }
   }, (owner) => cloudResult(cloud.rpc('set_idea_done', { owner, item_id: id, completed: done })));
 }
@@ -1320,8 +1321,7 @@ function saveNewItems(parentId, rows) {
       const additions = new Map();
       for (const { id, parent_id, title, content, deadline, repeat_days } of rows) {
         const item = idea(id, title, [], false, content);
-        const parent = newItems.get(parent_id) ?? (parentId ? find(parentId)?.item : undefined);
-        const siblings = siblingsOf(parent);
+        const siblings = siblingsOf(newItems.get(parent_id) ?? parent?.item);
         if (!additions.has(siblings)) additions.set(siblings, []);
         additions.get(siblings).push(item);
         item.deadline = deadline;
@@ -1331,6 +1331,9 @@ function saveNewItems(parentId, rows) {
         newItems.set(id, item);
       }
       for (const [siblings, items] of additions) siblings.unshift(...items);
+      if (parent) {
+        for (const item of [...parent.ancestors, parent.item]) setItemDone(item, false, now);
+      }
     }
     if (!parentId) {
       selectedProjectId = undefined;
