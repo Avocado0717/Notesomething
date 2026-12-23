@@ -195,7 +195,7 @@ async function saveItems(change, write, errorId) {
       result = await write(owner);
     } catch (error) {
       if (account?.id === owner) {
-        const message = ['42703', 'PGRST204'].includes(error?.code) ? 'cloudSchemaOutdated' : 'cloudSaveFailed';
+        const message = ['42703', 'PGRST202', 'PGRST204'].includes(error?.code) ? 'cloudSchemaOutdated' : 'cloudSaveFailed';
         setText('save-status', 'saveFailed');
         if (errorId) setMessage(errorId, message);
         else syncNotice(message);
@@ -249,6 +249,18 @@ function element(tag, text, className) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+const createdAtFormats = Object.fromEntries(['zh-CN', 'en'].map((locale) => [
+  locale, new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }),
+]));
+
+function creationTime(item) {
+  const date = new Date(item.createdAt ?? NaN);
+  if (Number.isNaN(date.getTime())) return element('span', t('creationTimeUnknown'), 'creation-time');
+  const label = element('time', t('createdAt', createdAtFormats[language].format(date)), 'creation-time');
+  label.dateTime = date.toISOString();
+  return label;
 }
 
 function decorateIcons() {
@@ -393,7 +405,7 @@ function renderNode({ item, children, matches }, depth, color) {
   check.addEventListener('change', async () => {
     const done = check.checked;
     check.disabled = true;
-    const saved = await saveItemPatch(item.id, { done });
+    const saved = await saveItemDone(item.id, done);
     if (!saved) {
       check.checked = !done;
       check.disabled = false;
@@ -404,8 +416,9 @@ function renderNode({ item, children, matches }, depth, color) {
   label.type = 'button';
   label.title = item.title;
   label.setAttribute('aria-haspopup', 'dialog');
-  label.append(element('span', item.title));
+  label.append(element('span', item.title, 'item-title'));
   if (item.deadline) label.append(element('small', `${t('deadlineShort')}: ${item.deadline}`));
+  label.append(creationTime(item));
   label.addEventListener('click', () => openDetails(item.id));
   const actions = element('div', undefined, 'row-actions');
   if (!item.done) {
@@ -612,7 +625,7 @@ function renderNext(entries) {
     check.setAttribute('aria-label', t('completeNamedItem', item.title));
     check.addEventListener('change', async () => {
       check.disabled = true;
-      if (await saveItemPatch(item.id, { done: true })) {
+      if (await saveItemDone(item.id, true)) {
         const next = list.children[Math.min(index, list.children.length - 1)]?.querySelector('input');
         (next ?? byId('next-title')).focus({ preventScroll: true });
       } else {
@@ -630,6 +643,7 @@ function renderNext(entries) {
       if (ancestors.length) meta.append(element('span', ancestors.map((parent) => parent.title).join(' / '), 'next-path'));
       link.append(meta);
     }
+    link.append(creationTime(item));
     link.addEventListener('click', () => revealItem(item, ancestors));
     const remove = nextButton(item, () => {
       const row = list.children[Math.min(index, list.children.length - 1)];
@@ -1188,8 +1202,34 @@ async function patchCloudItem(owner, id, patch) {
   };
 }
 
+function saveItemDone(id, done) {
+  return saveItems((rows) => {
+    if (rows) {
+      Object.assign(workspace, buildCloudWorkspace(rows));
+      return;
+    }
+    const entry = find(id);
+    if (!entry) return false;
+    const now = new Date().toISOString();
+    const setDone = (item, state) => {
+      if (item.done !== state) {
+        item.done = state;
+        item.updatedAt = now;
+        item.completedAt = state ? now : null;
+      }
+      if (state) item.nextAt = null;
+    };
+    setDone(entry.item, done);
+    if (!done) return;
+    for (let index = entry.ancestors.length - 1; index >= 0; index--) {
+      const parent = entry.ancestors[index];
+      if (!parent.children.every((child) => child.done)) break;
+      setDone(parent, true);
+    }
+  }, (owner) => cloudResult(cloud.rpc('set_idea_done', { owner, item_id: id, completed: done })));
+}
+
 function saveItemPatch(id, patch, errorId) {
-  if (patch.done === true) patch = { ...patch, next_at: null };
   const { next_at, deadline, repeat_days, repeat_last_on, ...fields } = patch;
   const cloudPatch = { ...fields };
   if (next_at !== undefined) cloudPatch.next_at = next_at;
